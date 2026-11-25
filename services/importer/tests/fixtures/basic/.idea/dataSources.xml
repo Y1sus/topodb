@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Autor: Jesús Montalvo | jmontalvo_m@outlook.com -->
+<!-- Fixture sintético de DataGrip para las pruebas del importer. -->
+<project version="4">
+  <component name="DataSourceManagerImpl" format="xml" multifile-model="true">
+    <data-source source="LOCAL" name="Local MySQL" group="Local" uuid="00000000-0000-0000-0000-000000000000">
+      <driver-ref>mysql.8</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:mysql://localhost:3306</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+    <data-source source="LOCAL" name="PG Local" group="Local" uuid="00000000-0000-0000-0000-000000000001">
+      <driver-ref>postgresql</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:postgresql://localhost:5432/postgres</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+    <data-source source="LOCAL" name="Maria Local" group="Local" uuid="00000000-0000-0000-0000-000000000002">
+      <driver-ref>mariadb</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:mariadb://localhost:3307</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+    <data-source source="LOCAL" name="Dev SSH Key" group="Develop" uuid="00000000-0000-0000-0000-000000000003">
+      <driver-ref>mysql.8</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:mysql://db-dev.internal.example</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+      <remarks>nota</remarks>
+    </data-source>
+    <data-source source="LOCAL" name="Prod OpenSSH" group="Production" uuid="00000000-0000-0000-0000-000000000004">
+      <driver-ref>mysql.8</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:mysql://db-prod.internal.example:3306/ventas</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+    <data-source source="LOCAL" name="Prod Password SSH" group="Production" uuid="00000000-0000-0000-0000-000000000005">
+      <driver-ref>postgresql</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:postgresql://db-pg.internal.example/app?ssl=true</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+    <data-source source="LOCAL" name="Prod Missing Cfg" group="Production" uuid="00000000-0000-0000-0000-000000000006">
+      <driver-ref>mysql.8</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:mysql://db-x.internal.example:3306</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+    <data-source source="LOCAL" name="Oracle Vieja" group="Develop" uuid="00000000-0000-0000-0000-000000000007">
+      <driver-ref>oracle</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:oracle:thin:@host:1521:xe</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+    <data-source source="LOCAL" name="Sin Usuario" group="Develop" uuid="00000000-0000-0000-0000-000000000008">
+      <driver-ref>mysql.8</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:mysql://localhost:3306</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+    <data-source source="LOCAL" name="Local MySQL" group="Local" uuid="00000000-0000-0000-0000-000000000009">
+      <driver-ref>mysql.8</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:mysql://localhost:3308</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+    <data-source source="LOCAL" name="Staging X" group="Staging" uuid="00000000-0000-0000-0000-000000000010">
+      <driver-ref>mysql.8</driver-ref>
+      <synchronize>true</synchronize>
+      <jdbc-driver>x.Driver</jdbc-driver>
+      <jdbc-url>jdbc:mysql://stg.internal.example:3306</jdbc-url>
+      <working-dir>$ProjectFileDir$</working-dir>
+    </data-source>
+  </component>
+</project>

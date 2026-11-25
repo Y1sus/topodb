@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Autor: Jesús Montalvo | jmontalvo_m@outlook.com -->
+<!-- Fixture sintético de DataGrip para las pruebas del importer. -->
+<project version="4">
+  <component name="dataSourceStorageLocal" created-in="X-1">
+    <data-source name="Local MySQL" uuid="00000000-0000-0000-0000-000000000000">
+      <database-info product="x" />
+      <user-name>root</user-name>
+      <secret-storage>master_key</secret-storage>
+    </data-source>
+    <data-source name="PG Local" uuid="00000000-0000-0000-0000-000000000001">
+      <database-info product="x" />
+      <user-name>pguser</user-name>
+      <secret-storage>master_key</secret-storage>
+    </data-source>
+    <data-source name="Maria Local" uuid="00000000-0000-0000-0000-000000000002">
+      <database-info product="x" />
+      <user-name>root</user-name>
+      <secret-storage>master_key</secret-storage>
+    </data-source>
+    <data-source name="Dev SSH Key" uuid="00000000-0000-0000-0000-000000000003">
+      <database-info product="x" />
+      <user-name>dev</user-name>
+      <secret-storage>master_key</secret-storage>
+      <ssh-properties>
+        <enabled>true</enabled>
+        <ssh-config-id>cfg-key</ssh-config-id>
+      </ssh-properties>
+    </data-source>
+    <data-source name="Prod OpenSSH" uuid="00000000-0000-0000-0000-000000000004">
+      <database-info product="x" />
+      <user-name>ro</user-name>
+      <secret-storage>master_key</secret-storage>
+      <ssh-properties>
+        <enabled>true</enabled>
+        <ssh-config-id>cfg-open</ssh-config-id>
+      </ssh-properties>
+    </data-source>
+    <data-source name="Prod Password SSH" uuid="00000000-0000-0000-0000-000000000005">
+      <database-info product="x" />
+      <user-name>ro</user-name>
+      <secret-storage>master_key</secret-storage>
+      <ssh-properties>
+        <enabled>true</enabled>
+        <ssh-config-id>cfg-pass</ssh-config-id>
+      </ssh-properties>
+    </data-source>
+    <data-source name="Prod Missing Cfg" uuid="00000000-0000-0000-0000-000000000006">
+      <database-info product="x" />
+      <user-name>ro</user-name>
+      <secret-storage>master_key</secret-storage>
+      <ssh-properties>
+        <enabled>true</enabled>
+        <ssh-config-id>cfg-nope</ssh-config-id>
+      </ssh-properties>
+    </data-source>
+    <data-source name="Oracle Vieja" uuid="00000000-0000-0000-0000-000000000007">
+      <database-info product="x" />
+      <user-name>sys</user-name>
+      <secret-storage>master_key</secret-storage>
+    </data-source>
+    <data-source name="Sin Usuario" uuid="00000000-0000-0000-0000-000000000008">
+      <database-info product="x" />
+      <user-name></user-name>
+      <secret-storage>master_key</secret-storage>
+    </data-source>
+    <data-source name="Local MySQL" uuid="00000000-0000-0000-0000-000000000009">
+      <database-info product="x" />
+      <user-name>root</user-name>
+      <secret-storage>master_key</secret-storage>
+    </data-source>
+    <data-source name="Staging X" uuid="00000000-0000-0000-0000-000000000010">
+      <database-info product="x" />
+      <user-name>stg</user-name>
+      <secret-storage>master_key</secret-storage>
+    </data-source>
+  </component>
+</project>

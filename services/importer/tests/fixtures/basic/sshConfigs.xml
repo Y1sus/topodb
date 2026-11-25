@@ -1,0 +1,11 @@
+<!-- Autor: Jesús Montalvo | jmontalvo_m@outlook.com -->
+<!-- Fixture sintético de DataGrip para las pruebas del importer. -->
+<application>
+  <component name="SshConfigs">
+    <configs>
+      <sshConfig id="cfg-key" host="bastion.example.test" port="2222" username="deploy" authType="KEY_PAIR" keyPath="$USER_HOME$/.ssh/dev_key" customName="k" />
+      <sshConfig id="cfg-open" host="prod-bastion" port="22" username="" authType="OPEN_SSH" keyPath="$USER_HOME$/.ssh/stale" useOpenSSHConfig="true" />
+      <sshConfig id="cfg-pass" host="pw.example.test" port="22" username="pwuser" authType="PASSWORD" password="PWD-CANARY-ssh" />
+    </configs>
+  </component>
+</application>
