@@ -1,0 +1,9 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Listas multilínea y comentarios.
+# expect: {"execute": ["f5", "f6"], "help": ["f1"]}
+[keys]
+execute = [
+  "f5", # principal
+  "f6",
+]
+help = ["f1"]

@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Clave desconocida en la raíz.
+# expect_line: 6
+# expect_path: politicas
+schema_version = 3
+politicas = 1

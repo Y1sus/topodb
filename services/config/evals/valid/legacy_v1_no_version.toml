@@ -1,0 +1,15 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture legacy: sin schema_version (se asume 1).
+[[environments]]
+name = "develop"
+color = "green"
+policy = "relaxed"
+
+[[connections]]
+id = "dev-pg"
+name = "Dev PG"
+engine = "postgresql"
+host = "localhost"
+port = 5433
+user = "dev"
+environment = "develop"

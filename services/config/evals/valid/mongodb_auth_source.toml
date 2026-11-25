@@ -1,0 +1,36 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture v6: MongoDB con auth_source y TLS, y un $external.
+schema_version = 6
+
+[[environments]]
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+id = "mongo-admin"
+name = "mongo-admin"
+folder = "Production"
+engine = "mongodb"
+host = "db.internal"
+port = 27017
+user = "app"
+environment = "production"
+secret_ref = "tdb/mongo-admin"
+auth_source = "admin"
+
+[connections.tls]
+mode = "verify_ca"
+ca_file = "/etc/ssl/tdb/ca.pem"
+
+[[connections]]
+id = "mongo-ext"
+name = "mongo-ext"
+folder = "Production"
+engine = "mongodb"
+host = "db.internal"
+port = 27017
+user = "app"
+environment = "production"
+secret_ref = "tdb/mongo-ext"
+auth_source = "$external"

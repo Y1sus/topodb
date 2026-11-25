@@ -1,0 +1,8 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Typo de acción: no se ignora.
+# expect_line: 7
+# expect_path: keys.exceute_all
+[keys]
+execute = ["f5"]
+exceute_all = ["f6"]
+exceute = ["f9"]

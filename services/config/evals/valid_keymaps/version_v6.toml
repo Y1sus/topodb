@@ -1,0 +1,7 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Keymap con la versión vigente (6).
+# expect: {"quit": ["f7"]}
+schema_version = 6
+
+[keys]
+quit = "f7"

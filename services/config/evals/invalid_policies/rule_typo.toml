@@ -1,0 +1,10 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Typo de clave de regla (delete_whitout_where): jamás se ignora.
+# expect_line: 10
+# expect_path: policies.strict.delete_whitout_where
+schema_version = 3
+
+[policies.strict]
+read_only = true
+ddl = "confirm_typing_name"
+delete_whitout_where = "block"

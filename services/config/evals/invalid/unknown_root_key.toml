@@ -1,0 +1,12 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Clave desconocida en la raíz.
+# expect_line: 6
+# expect_path: extra
+schema_version = 1
+extra = true
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "p"
+

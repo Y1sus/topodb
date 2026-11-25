@@ -1,0 +1,54 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture v6: TLS en los tres modos con certificado de cliente.
+schema_version = 6
+
+[[environments]]
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+id = "pg-verify"
+name = "pg-verify"
+folder = "Production"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+secret_ref = "tdb/pg-verify"
+
+[connections.tls]
+mode = "verify_full"
+ca_file = "/etc/ssl/tdb/ca.pem"
+client_cert_file = "~/certs/client.pem"
+client_key_file = "~/certs/client.key"
+
+[[connections]]
+id = "my-ca"
+name = "my-ca"
+folder = "Production"
+engine = "mysql"
+host = "db.internal"
+port = 3306
+user = "app"
+environment = "production"
+secret_ref = "tdb/my-ca"
+
+[connections.tls]
+mode = "verify_ca"
+ca_file = "/etc/ssl/tdb/ca.pem"
+
+[[connections]]
+id = "maria-req"
+name = "maria-req"
+folder = "Production"
+engine = "mariadb"
+host = "db.internal"
+port = 3306
+user = "app"
+environment = "production"
+secret_ref = "tdb/maria-req"
+
+[connections.tls]
+mode = "required"

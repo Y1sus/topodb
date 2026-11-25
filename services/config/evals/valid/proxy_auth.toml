@@ -1,0 +1,28 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture v6: proxy SOCKS5 con usuario y secret_ref (la contraseña va al llavero).
+schema_version = 6
+
+[[environments]]
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+id = "maria-socks"
+name = "maria-socks"
+folder = "Production"
+engine = "mariadb"
+host = "db.internal"
+port = 3306
+user = "app"
+environment = "production"
+secret_ref = "tdb/maria-socks"
+
+[connections.tunnel]
+kind = "proxy"
+
+[connections.tunnel.proxy]
+host = "proxy.local"
+port = 1080
+user = "socks_user"
+secret_ref = "tdb/maria-socks-proxy"

@@ -1,0 +1,7 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Versión de esquema más nueva que la soportada.
+# expect_line: 7
+# expect_path: schema_version
+# comentario previo
+
+schema_version = 99

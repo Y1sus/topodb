@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Acción inexistente.
+# expect_line: 6
+# expect_path: keys.fly
+[keys]
+fly = "f1"

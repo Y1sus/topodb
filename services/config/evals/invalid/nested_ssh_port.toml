@@ -1,0 +1,26 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Puerto SSH anidado inválido.
+# expect_line: 26
+# expect_path: connections[0].tunnel.ssh.port
+schema_version = 1
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "p"
+
+[[connections]]
+id = "a"
+name = "A"
+engine = "mysql"
+host = "h"
+port = 3306
+user = "u"
+environment = "develop"
+
+[connections.tunnel]
+kind = "ssh"
+
+[connections.tunnel.ssh]
+host = "b"
+port = 0

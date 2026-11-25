@@ -1,0 +1,7 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# TOML inválido.
+# expect_line: 8
+# expect_path:
+[keys]
+quit = "f4"
+help = ["f1"

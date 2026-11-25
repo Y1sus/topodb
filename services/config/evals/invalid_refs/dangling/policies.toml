@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Políticas del caso de referencia colgante.
+schema_version = 3
+
+[policies.relaxed]
+ddl = "allow"

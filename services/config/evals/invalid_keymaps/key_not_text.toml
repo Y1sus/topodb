@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Elemento no texto.
+# expect_line: 6
+# expect_path: keys.execute
+[keys]
+execute = ["f5", 6]

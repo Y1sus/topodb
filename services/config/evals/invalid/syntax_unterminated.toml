@@ -1,0 +1,13 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Sintaxis: cadena sin cerrar.
+# expect_line: 13
+# expect_path: 
+schema_version = 1
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "p"
+
+[[connections]]
+id = "a

@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Normalización de mayúsculas y espacios.
+# expect: {"execute": ["ctrl+enter", "f5"], "quit": ["ctrl+q"]}
+[keys]
+execute = [" Ctrl+Enter ", "F5"]
+quit = "CTRL+Q"

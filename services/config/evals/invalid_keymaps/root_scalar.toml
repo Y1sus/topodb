@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Escalar desconocido en la raíz.
+# expect_line: 5
+# expect_path: atajos
+atajos = 1
+[keys]

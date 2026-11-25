@@ -1,0 +1,7 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Sin schema_version se asume la versión actual; comillas en el nombre de la tabla.
+[policies."open-1"]
+drop = "confirm"
+
+[policies.'dev_2']
+ddl = "allow"  # comentario al final

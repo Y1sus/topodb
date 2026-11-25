@@ -1,0 +1,8 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Acción desconocida en una regla.
+# expect_line: 8
+# expect_path: policies.strict.ddl
+schema_version = 3
+
+[policies.strict]
+ddl = "bloquear"

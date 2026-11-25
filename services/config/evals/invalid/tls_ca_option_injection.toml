@@ -1,0 +1,23 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido v6: ca_file que empieza con guion.
+# expect_line: 23
+# expect_path: connections[0].tls.ca_file
+schema_version = 6
+
+[[environments]]
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+id = "c1"
+name = "c1"
+engine = "mysql"
+host = "db.internal"
+port = 3306
+user = "app"
+environment = "production"
+
+[connections.tls]
+mode = "verify_ca"
+ca_file = "-oProxyCommand=x"

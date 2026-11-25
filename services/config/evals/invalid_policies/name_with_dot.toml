@@ -1,0 +1,8 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Nombre con punto: la línea sigue siendo la de la tabla.
+# expect_line: 7
+# expect_path: policies.a.b
+schema_version = 3
+
+[policies."a.b"]
+read_only = true

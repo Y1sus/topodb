@@ -1,0 +1,18 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Falta host: apunta a la tabla de la conexión.
+# expect_line: 12
+# expect_path: connections[0].host
+schema_version = 1
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "p"
+
+[[connections]]
+id = "a"
+name = "A"
+engine = "mysql"
+port = 3306
+user = "u"
+environment = "develop"

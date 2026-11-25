@@ -1,0 +1,22 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido v6: verify_full sin ca_file.
+# expect_line: 21
+# expect_path: connections[0].tls.ca_file
+schema_version = 6
+
+[[environments]]
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+id = "c1"
+name = "c1"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+
+[connections.tls]
+mode = "verify_full"

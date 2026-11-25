@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Doble +.
+# expect_line: 6
+# expect_path: keys.execute
+[keys]
+execute = ["ctrl++enter"]

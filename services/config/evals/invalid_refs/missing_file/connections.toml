@@ -1,0 +1,10 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Hay ambientes pero no existe policies.toml en el directorio.
+# expect_line: 10
+# expect_path: environments[0].policy
+schema_version = 3
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "relaxed"

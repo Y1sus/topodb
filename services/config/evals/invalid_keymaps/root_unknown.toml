@@ -1,0 +1,9 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Clave desconocida en la raíz.
+# expect_line: 8
+# expect_path: otro
+[keys]
+quit = "f4"
+
+[otro]
+x = 1

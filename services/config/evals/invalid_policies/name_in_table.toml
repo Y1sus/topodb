@@ -1,0 +1,8 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# El nombre sale de la clave de la tabla, no de un campo name.
+# expect_line: 8
+# expect_path: policies.strict.name
+schema_version = 3
+
+[policies.strict]
+name = "otro"

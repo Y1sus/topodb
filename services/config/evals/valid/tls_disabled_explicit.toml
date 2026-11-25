@@ -1,0 +1,22 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture v6: TLS disabled explícito (al guardar se omite).
+schema_version = 6
+
+[[environments]]
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+id = "pg"
+name = "pg"
+folder = "Production"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+secret_ref = "tdb/pg"
+
+[connections.tls]
+mode = "disabled"

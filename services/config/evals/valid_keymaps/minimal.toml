@@ -1,0 +1,4 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Archivo vacío con versión.
+# expect: {}
+schema_version = 3

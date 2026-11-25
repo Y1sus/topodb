@@ -1,0 +1,4 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Claves con punto.
+# expect: {"quit": ["ctrl+q"]}
+keys.quit = "ctrl+q"

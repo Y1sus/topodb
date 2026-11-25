@@ -1,0 +1,9 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Tecla repetida tras normalizar.
+# expect_line: 8
+# expect_path: keys.execute
+# expect_msg: repetida
+[keys]
+quit = "ctrl+q"
+execute = ["f5",
+  "F5"]

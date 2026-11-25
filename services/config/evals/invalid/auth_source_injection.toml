@@ -1,0 +1,20 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido v6: auth_source con operador de mongo.
+# expect_line: 20
+# expect_path: connections[0].auth_source
+schema_version = 6
+
+[[environments]]
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+id = "c1"
+name = "c1"
+engine = "mongodb"
+host = "db.internal"
+port = 27017
+user = "app"
+environment = "production"
+auth_source = "$where"

@@ -1,0 +1,16 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido: formas TOML alternativas (inline, claves con puntos, comentarios).
+schema_version = 1 # versión
+
+environments = [{ name = "develop", color = "blue", policy = "p" }]
+
+[[connections]]
+id = "a"
+name = "A # no es comentario"
+engine = "mysql"
+host = "h"
+port = 3306
+user = "u"
+environment = "develop"
+tunnel.kind = "ssh"
+tunnel.ssh.host = "bastion"

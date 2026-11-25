@@ -1,0 +1,15 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Valores del ejemplo de docs/PLAN.md con la versión previa (5).
+schema_version = 5
+
+[policies.production]
+read_only = false
+delete_without_where = "block"
+update_without_where = "block"
+drop = "block"
+truncate = "block"
+ddl = "confirm_typing_name"
+select_without_where_or_limit = "confirm"
+
+[policies.local]
+delete_without_where = "confirm"

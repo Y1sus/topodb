@@ -1,0 +1,9 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# La misma tecla en dos acciones.
+# expect_line: 9
+# expect_path: keys.help
+# expect_msg: conflicto
+[keys]
+execute = ["f5"]
+quit = ["ctrl+q"]
+help = ["F5"]

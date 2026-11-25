@@ -1,0 +1,20 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Entrada con versión distinta de la del archivo.
+# expect_line: 14
+# expect_path: connections[0].schema_version
+schema_version = 1
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "p"
+
+[[connections]]
+id = "a"
+schema_version = 2
+name = "A"
+engine = "mysql"
+host = "h"
+port = 3306
+user = "u"
+environment = "develop"

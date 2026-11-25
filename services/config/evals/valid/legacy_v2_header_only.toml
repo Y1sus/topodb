@@ -1,0 +1,39 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture legacy: forma exacta que escribía save() en v2 (versión solo en el encabezado).
+schema_version = 2
+
+[[environments]]
+name = "develop"
+color = "#00aaff"
+policy = "confirm"
+
+[[connections]]
+id = "dev-my"
+name = "Dev MySQL"
+folder = "Develop"
+engine = "mysql"
+host = "localhost"
+port = 3306
+user = "root"
+environment = "develop"
+database = "tdb_test"
+
+[connections.tunnel]
+kind = "none"
+
+[[connections]]
+id = "dev-pg"
+name = "Dev PG"
+folder = "Develop"
+engine = "postgresql"
+host = "localhost"
+port = 5433
+user = "dev"
+environment = "develop"
+
+[connections.tunnel]
+kind = "ssh"
+
+[connections.tunnel.ssh]
+host = "bastion.example.com"
+port = 2222

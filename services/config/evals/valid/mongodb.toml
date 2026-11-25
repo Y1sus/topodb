@@ -1,0 +1,39 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture v5: conexiones MongoDB directa y con túnel ssh.
+schema_version = 5
+
+[[environments]]
+name = "develop"
+color = "#00aaff"
+policy = "confirm"
+
+[[connections]]
+id = "dev-mongo"
+name = "Dev Mongo"
+folder = "Develop"
+engine = "mongodb"
+host = "localhost"
+port = 27017
+user = "root"
+environment = "develop"
+database = "admin"
+
+[connections.tunnel]
+kind = "none"
+
+[[connections]]
+id = "dev-mongo-ssh"
+name = "Dev Mongo (ssh)"
+folder = "Develop"
+engine = "mongodb"
+host = "10.0.0.9"
+port = 27018
+user = "app"
+environment = "develop"
+
+[connections.tunnel]
+kind = "ssh"
+
+[connections.tunnel.ssh]
+host = "bastion.example.com"
+port = 22

@@ -1,0 +1,15 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Environment.policy nombra una política inexistente (relaxd).
+# expect_line: 15
+# expect_path: environments[1].policy
+schema_version = 3
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "relaxed"
+
+[[environments]]
+name = "local"
+color = "blue"
+policy = "relaxd"

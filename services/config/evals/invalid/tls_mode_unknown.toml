@@ -1,0 +1,22 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido v6: modo TLS desconocido.
+# expect_line: 22
+# expect_path: connections[0].tls.mode
+schema_version = 6
+
+[[environments]]
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+id = "c1"
+name = "c1"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+
+[connections.tls]
+mode = "ssl"

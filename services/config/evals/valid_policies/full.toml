@@ -1,0 +1,29 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Políticas con todas las claves de regla y las tres severidades.
+schema_version = 3
+
+[policies.relaxed]
+read_only = false
+ddl = "allow"
+write = "allow"
+
+[policies.confirm]
+delete_without_where = "confirm"
+update_without_where = "confirm"
+select_without_where_or_limit = "allow"
+drop = "confirm_typing_name"
+truncate = "confirm_typing_name"
+ddl = "confirm"
+write = "allow"
+unclassified = "confirm"
+
+[policies.strict]
+read_only = true
+delete_without_where = "block"
+update_without_where = "block"
+select_without_where_or_limit = "confirm"
+drop = "block"
+truncate = "block"
+ddl = "confirm_typing_name"
+write = "confirm"
+unclassified = "block"

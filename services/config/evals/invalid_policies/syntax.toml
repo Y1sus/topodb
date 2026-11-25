@@ -1,0 +1,8 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Sintaxis TOML inválida.
+# expect_line: 8
+# expect_path:
+schema_version = 3
+
+[policies.p]
+ddl = "sin cerrar

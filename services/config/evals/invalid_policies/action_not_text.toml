@@ -1,0 +1,7 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# La acción debe ser texto.
+# expect_line: 7
+# expect_path: policies.p.drop
+[policies.p]
+read_only = true
+drop = true

@@ -1,0 +1,15 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Conflicto con listas multilínea.
+# expect_line: 12
+# expect_path: keys.execute_all
+# expect_msg: conflicto
+[keys]
+execute = [
+  "ctrl+enter",
+  "f5",
+]
+
+execute_all = [
+  "f6",
+  "ctrl+enter",
+]

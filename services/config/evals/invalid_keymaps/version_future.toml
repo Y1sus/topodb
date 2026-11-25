@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Versión futura.
+# expect_line: 5
+# expect_path: schema_version
+schema_version = 99
+[keys]

@@ -1,0 +1,15 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Nombre de ambiente repetido.
+# expect_line: 13
+# expect_path: environments[1].name
+schema_version = 1
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "p"
+
+[[environments]]
+name = "develop"
+color = "red"
+policy = "p"

@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Una política sin reglas: solo read_only.
+schema_version = 3
+
+[policies.ro]
+read_only = true

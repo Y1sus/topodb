@@ -1,0 +1,58 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido: ambientes, carpetas anidadas y los tres tipos de túnel.
+schema_version = 1
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "relaxed"
+
+[[environments]]
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+id = "dev-pg"
+name = "Dev PG"
+folder = "Develop"
+engine = "postgresql"
+host = "localhost"
+port = 5433
+user = "dev"
+environment = "develop"
+secret_ref = "tdb/dev-pg"
+
+[connections.tunnel]
+kind = "ssh"
+
+[connections.tunnel.ssh]
+host = "bastion.example.com"
+port = 2222
+user = "deploy"
+
+[[connections]]
+id = "prod-my"
+name = "Prod MySQL"
+folder = "Production/Clientes"
+engine = "mysql"
+host = "10.0.0.5"
+port = 3306
+user = "app"
+environment = "production"
+
+[connections.tunnel]
+kind = "proxy"
+
+[connections.tunnel.proxy]
+host = "127.0.0.1"
+port = 1080
+
+[[connections]]
+id = "local-maria"
+name = "Local Maria"
+engine = "mariadb"
+host = "localhost"
+port = 3306
+user = "root"
+environment = "develop"

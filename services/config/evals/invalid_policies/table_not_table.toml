@@ -1,0 +1,8 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Una política que no es tabla.
+# expect_line: 8
+# expect_path: policies.strict
+schema_version = 3
+
+[policies]
+strict = "block"

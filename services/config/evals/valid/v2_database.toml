@@ -1,0 +1,44 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture v2: campo database en conexiones con y sin túnel.
+schema_version = 2
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "relaxed"
+
+[[connections]]
+id = "dev-pg"
+name = "Dev PG"
+engine = "postgresql"
+host = "localhost"
+port = 5433
+user = "dev"
+environment = "develop"
+database = "app_dev"
+
+[connections.tunnel]
+kind = "ssh"
+
+[connections.tunnel.ssh]
+host = "bastion.example.com"
+port = 2222
+
+[[connections]]
+id = "dev-my"
+name = "Dev MySQL"
+engine = "mysql"
+host = "localhost"
+port = 3306
+user = "root"
+environment = "develop"
+database = "tdb_test"
+
+[[connections]]
+id = "dev-no-db"
+name = "Sin database"
+engine = "mariadb"
+host = "localhost"
+port = 3307
+user = "root"
+environment = "develop"

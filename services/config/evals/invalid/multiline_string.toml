@@ -1,0 +1,21 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Cadena multilínea con falsos encabezados antes del error.
+# expect_line: 19
+# expect_path: connections[0].port
+schema_version = 1
+
+[[environments]]
+name = "develop"
+color = "green"
+policy = "p"
+
+[[connections]]
+id = "a"
+name = """\
+    [[connections]] \
+    port = 1"""
+engine = "mysql"
+host = "h"
+port = "x"
+user = "u"
+environment = "develop"
