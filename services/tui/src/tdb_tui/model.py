@@ -1,0 +1,124 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Helpers puros de la tui: colores de ambiente, formato de celdas, orden y SQL de ayuda.
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, time
+from typing import Any
+
+from tdb_contracts import Connection, Engine, Environment, Policy
+from textual.color import Color
+
+from tdb_tui.theme import NEUTRAL, PROD_FALLBACK
+
+DEFAULT_COLOR = NEUTRAL
+PROD_COLOR = PROD_FALLBACK
+NULL_TEXT = "NULL"
+NULL_CELL = "<null>"
+MAX_CELL = 200
+
+
+def parse_color(value: str, fallback: str = DEFAULT_COLOR) -> Color:
+    try:
+        return Color.parse(value)
+    except Exception:  # noqa: BLE001
+        return Color.parse(fallback)
+
+
+def is_production(env: Environment | None, policy: Policy | None) -> bool:
+    if policy is not None and policy.read_only:
+        return True
+    if env is None:
+        return False
+    if "prod" in env.name.lower() or "prod" in env.policy.lower():
+        return True
+    color = parse_color(env.color)
+    return color.r >= 200 and color.g <= 80 and color.b <= 80
+
+
+def env_color(env: Environment | None, policy: Policy | None) -> str:
+    """Color hex del ambiente; producción sin color usable cae a rojo."""
+    if env is None:
+        return DEFAULT_COLOR
+    color = parse_color(env.color, PROD_COLOR if is_production(env, policy) else DEFAULT_COLOR)
+    return color.hex6
+
+
+def display(value: Any) -> str:
+    if value is None:
+        return NULL_TEXT
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        text = "0x" + bytes(value).hex()
+    else:
+        text = str(value)
+    text = text.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
+    return text if len(text) <= MAX_CELL else text[: MAX_CELL - 1] + "…"
+
+
+def sort_key(value: Any) -> tuple[int, int, Any]:
+    """Orden total entre None, números, texto y otros tipos (NULL al final)."""
+    if value is None:
+        return (2, 0, 0)
+    if isinstance(value, bool):
+        return (0, 0, int(value))
+    if isinstance(value, (int, float)):
+        return (0, 0, value) if value == value else (0, 1, 0)
+    if isinstance(value, str):
+        return (0, 2, value)
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return (0, 3, bytes(value))
+    return (0, 4, str(value))
+
+
+def _js(value: str) -> str:
+    return json.dumps(value, ensure_ascii=True)
+
+
+def is_mongo(engine: Engine | None) -> bool:
+    return engine is Engine.MONGODB
+
+
+def tables_word(engine: Engine | None) -> str:
+    """«colecciones» para MongoDB y «tablas» para el resto."""
+    return "colecciones" if is_mongo(engine) else "tablas"
+
+
+def columns_word(engine: Engine | None) -> str:
+    """«campos» para MongoDB y «columnas» para el resto."""
+    return "campos" if is_mongo(engine) else "columnas"
+
+
+def editor_language(engine: Engine | None) -> str:
+    """Lenguaje de resaltado del editor: JavaScript para mongosh, SQL para el resto."""
+    return "javascript" if is_mongo(engine) else "sql"
+
+
+def quote_ident(engine: Engine, name: str) -> str:
+    if engine is Engine.POSTGRESQL:
+        return '"' + name.replace('"', '""') + '"'
+    return "`" + name.replace("`", "``") + "`"
+
+
+def select_100(connection: Connection, table: str, database: str | None) -> str:
+    if connection.engine is Engine.MONGODB:
+        root = f"db.getSiblingDB({_js(database)})" if database else "db"
+        return f"{root}.getCollection({_js(table)}).find({{}}).limit(100);\n"
+    parts = [quote_ident(connection.engine, p) for p in (database, table) if p]
+    return f"SELECT * FROM {'.'.join(parts)} LIMIT 100;\n"  # noqa: S608
+
+
+def cell_text(value: Any) -> str:
+    """Texto estable de un valor para el portapapeles (NULL -> cadena vacía)."""
+    if value is None:
+        return ""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).hex()
+    if isinstance(value, (datetime, date, time)):
+        return value.isoformat()
+    return str(value)
+
+
+def tab_title(index: int, connection: Connection | None) -> str:
+    """Título de pestaña `Consulta N [conexión]` (sin corchetes si no hay conexión)."""
+    base = f"Consulta {index}"
+    return f"{base} [{connection.name}]" if connection else base
