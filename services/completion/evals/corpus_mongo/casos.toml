@@ -1,0 +1,2524 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Casos de completion para MongoDB (modos top1, ordered, set, contains, absent, empty).
+[[case]]
+id = "m0001"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = ""
+cursor = 0
+expect = [
+    "db",
+    "show",
+]
+
+[[case]]
+id = "m0002"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "d"
+cursor = 1
+expect = [
+    "db",
+]
+
+[[case]]
+id = "m0003"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "sh"
+cursor = 2
+expect = [
+    "show",
+]
+
+[[case]]
+id = "m0004"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "x"
+cursor = 1
+expect = []
+
+[[case]]
+id = "m0005"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "SELECT "
+cursor = 7
+expect = []
+
+[[case]]
+id = "m0006"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "select * from "
+cursor = 14
+expect = []
+
+[[case]]
+id = "m0007"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "use "
+cursor = 4
+expect = []
+
+[[case]]
+id = "m0008"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "show "
+cursor = 5
+expect = [
+    "dbs",
+    "collections",
+    "databases",
+    "tables",
+]
+
+[[case]]
+id = "m0009"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "show c"
+cursor = 6
+expect = [
+    "collections",
+]
+
+[[case]]
+id = "m0010"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "show d"
+cursor = 6
+expect = [
+    "dbs",
+    "databases",
+]
+
+[[case]]
+id = "m0011"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "show dbs "
+cursor = 9
+expect = []
+
+[[case]]
+id = "m0012"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "show dbs\n"
+cursor = 9
+expect = [
+    "db",
+    "show",
+]
+
+[[case]]
+id = "m0013"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "show dbs\nshow "
+cursor = 14
+expect = [
+    "dbs",
+    "collections",
+    "databases",
+    "tables",
+]
+
+[[case]]
+id = "m0014"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.a.find();"
+cursor = 12
+expect = [
+    "db",
+    "show",
+]
+
+[[case]]
+id = "m0015"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.a.find(); db."
+cursor = 16
+expect = [
+    "users",
+]
+
+[[case]]
+id = "m0016"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "// c\ndb."
+cursor = 8
+expect = [
+    "users",
+]
+
+[[case]]
+id = "m0017"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "/* x */ sh"
+cursor = 10
+expect = [
+    "show",
+]
+
+[[case]]
+id = "m0018"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a:1})\ndb.o"
+cursor = 25
+expect = [
+    "orders",
+]
+
+[[case]]
+id = "m0019"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "show dbs; db.users.fi"
+cursor = 21
+expect = [
+    "find",
+]
+
+[[case]]
+id = "m0020"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db."
+cursor = 3
+expect = [
+    "users",
+    "orders",
+    "audit.log",
+]
+
+[[case]]
+id = "m0021"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db."
+cursor = 3
+expect = [
+    "mi-coleccion",
+    "bulkWrite",
+    "eval",
+    "getName",
+    "version",
+    "hello",
+]
+
+[[case]]
+id = "m0022"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db."
+cursor = 3
+expect = [
+    "getCollection",
+    "getSiblingDB",
+    "runCommand",
+    "adminCommand",
+    "getCollectionNames",
+    "getCollectionInfos",
+    "stats",
+    "createCollection",
+    "dropDatabase",
+]
+
+[[case]]
+id = "m0023"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.us"
+cursor = 5
+expect = [
+    "users",
+]
+
+[[case]]
+id = "m0024"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.ord"
+cursor = 6
+expect = [
+    "orders",
+]
+
+[[case]]
+id = "m0025"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.audit"
+cursor = 8
+expect = [
+    "audit.log",
+]
+
+[[case]]
+id = "m0026"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getS"
+cursor = 7
+expect = [
+    "getSiblingDB",
+]
+
+[[case]]
+id = "m0027"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.run"
+cursor = 6
+expect = [
+    "runCommand",
+]
+
+[[case]]
+id = "m0028"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.admin"
+cursor = 8
+expect = [
+    "adminCommand",
+]
+
+[[case]]
+id = "m0029"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getC"
+cursor = 7
+expect = [
+    "getCollection",
+    "getCollectionNames",
+    "getCollectionInfos",
+]
+
+[[case]]
+id = "m0030"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.drop"
+cursor = 7
+expect = [
+    "dropDatabase",
+]
+
+[[case]]
+id = "m0031"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db . us"
+cursor = 7
+expect = [
+    "users",
+]
+
+[[case]]
+id = "m0032"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getSiblingDB(\"otra\")."
+cursor = 24
+expect = [
+    "events",
+]
+
+[[case]]
+id = "m0033"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getSiblingDB(\"otra\").e"
+cursor = 25
+expect = [
+    "events",
+]
+
+[[case]]
+id = "m0034"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getSiblingDB(\"nada\")."
+cursor = 24
+expect = [
+    "users",
+    "events",
+]
+
+[[case]]
+id = "m0035"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getSiblingDB(\"nada\")."
+cursor = 24
+expect = [
+    "getCollection",
+]
+
+[[case]]
+id = "m0036"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getSiblingDB(\"otra\").getSiblingDB(\"app\")."
+cursor = 44
+expect = [
+    "users",
+]
+
+[[case]]
+id = "m0037"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getSiblingDB(otra)."
+cursor = 22
+expect = []
+
+[[case]]
+id = "m0038"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getCollectionNames()."
+cursor = 24
+expect = []
+
+[[case]]
+id = "m0039"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.runCommand({ping: 1})."
+cursor = 25
+expect = []
+
+[[case]]
+id = "m0040"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.stats()."
+cursor = 11
+expect = []
+
+[[case]]
+id = "m0041"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "vacio"
+text = "db."
+cursor = 3
+expect = [
+    "users",
+]
+
+[[case]]
+id = "m0042"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users."
+cursor = 9
+expect = [
+    "find",
+    "findOne",
+    "aggregate",
+    "countDocuments",
+    "distinct",
+]
+
+[[case]]
+id = "m0043"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users."
+cursor = 9
+expect = [
+    "find",
+    "findOne",
+    "aggregate",
+    "countDocuments",
+    "distinct",
+    "insertOne",
+    "insertMany",
+    "updateOne",
+    "updateMany",
+    "deleteOne",
+    "deleteMany",
+    "replaceOne",
+    "findOneAndUpdate",
+    "findOneAndReplace",
+    "findOneAndDelete",
+    "count",
+    "estimatedDocumentCount",
+    "createIndex",
+    "createIndexes",
+    "getIndexes",
+    "dropIndex",
+    "dropIndexes",
+    "renameCollection",
+    "stats",
+    "explain",
+    "drop",
+]
+
+[[case]]
+id = "m0044"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users."
+cursor = 9
+expect = [
+    "bulkWrite",
+    "remove",
+    "mapReduce",
+    "forEach",
+    "collMod",
+    "users",
+    "$where",
+    "$function",
+    "$accumulator",
+    "$out",
+    "$merge",
+]
+
+[[case]]
+id = "m0045"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.fi"
+cursor = 11
+expect = [
+    "find",
+    "findOne",
+    "findOneAndUpdate",
+    "findOneAndReplace",
+    "findOneAndDelete",
+]
+
+[[case]]
+id = "m0046"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.ag"
+cursor = 11
+expect = [
+    "aggregate",
+]
+
+[[case]]
+id = "m0047"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.cou"
+cursor = 12
+expect = [
+    "countDocuments",
+    "count",
+]
+
+[[case]]
+id = "m0048"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.ins"
+cursor = 12
+expect = [
+    "insertOne",
+    "insertMany",
+]
+
+[[case]]
+id = "m0049"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.upd"
+cursor = 12
+expect = [
+    "updateOne",
+    "updateMany",
+]
+
+[[case]]
+id = "m0050"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.del"
+cursor = 12
+expect = [
+    "deleteOne",
+    "deleteMany",
+]
+
+[[case]]
+id = "m0051"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.drop"
+cursor = 13
+expect = [
+    "drop",
+    "dropIndex",
+    "dropIndexes",
+]
+
+[[case]]
+id = "m0052"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.explain"
+cursor = 16
+expect = [
+    "explain",
+]
+
+[[case]]
+id = "m0053"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.getI"
+cursor = 13
+expect = [
+    "getIndexes",
+]
+
+[[case]]
+id = "m0054"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.rename"
+cursor = 15
+expect = [
+    "renameCollection",
+]
+
+[[case]]
+id = "m0055"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.create"
+cursor = 15
+expect = [
+    "createIndex",
+    "createIndexes",
+]
+
+[[case]]
+id = "m0056"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.bulk"
+cursor = 13
+expect = [
+    "bulkWrite",
+]
+
+[[case]]
+id = "m0057"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.rem"
+cursor = 12
+expect = [
+    "remove",
+]
+
+[[case]]
+id = "m0058"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.forE"
+cursor = 13
+expect = [
+    "forEach",
+]
+
+[[case]]
+id = "m0059"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.audit.log."
+cursor = 13
+expect = [
+    "find",
+]
+
+[[case]]
+id = "m0060"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getCollection(\"users\")."
+cursor = 26
+expect = [
+    "find",
+    "aggregate",
+]
+
+[[case]]
+id = "m0061"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getCollection(\"users\").fi"
+cursor = 28
+expect = [
+    "find",
+]
+
+[[case]]
+id = "m0062"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db[\"users\"]."
+cursor = 12
+expect = [
+    "find",
+]
+
+[[case]]
+id = "m0063"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db['audit.log']."
+cursor = 16
+expect = [
+    "find",
+]
+
+[[case]]
+id = "m0064"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getSiblingDB('otra').events."
+cursor = 31
+expect = [
+    "find",
+]
+
+[[case]]
+id = "m0065"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.explain()."
+cursor = 19
+expect = [
+    "find",
+    "aggregate",
+    "count",
+    "distinct",
+]
+
+[[case]]
+id = "m0066"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.explain('executionStats')."
+cursor = 35
+expect = [
+    "find",
+    "aggregate",
+    "count",
+    "distinct",
+]
+
+[[case]]
+id = "m0067"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.explain().co"
+cursor = 21
+expect = [
+    "count",
+]
+
+[[case]]
+id = "m0068"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.explain().find({})."
+cursor = 28
+expect = [
+    "sort",
+    "limit",
+    "skip",
+    "projection",
+    "hint",
+    "toArray",
+    "pretty",
+]
+
+[[case]]
+id = "m0069"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.explain().find({})."
+cursor = 28
+expect = [
+    "count",
+    "size",
+    "itcount",
+    "explain",
+    "min",
+    "max",
+]
+
+[[case]]
+id = "m0070"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.explain().aggregate([])."
+cursor = 33
+expect = [
+    "toArray",
+    "pretty",
+]
+
+[[case]]
+id = "m0071"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.explain().findOne({})."
+cursor = 31
+expect = []
+
+[[case]]
+id = "m0072"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.explain().distinct('a')."
+cursor = 33
+expect = []
+
+[[case]]
+id = "m0073"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({})."
+cursor = 18
+expect = [
+    "sort",
+    "limit",
+    "skip",
+    "projection",
+    "project",
+]
+
+[[case]]
+id = "m0074"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({})."
+cursor = 18
+expect = [
+    "sort",
+    "limit",
+    "skip",
+    "projection",
+    "project",
+    "hint",
+    "collation",
+    "maxTimeMS",
+    "batchSize",
+    "comment",
+    "allowDiskUse",
+    "pretty",
+    "toArray",
+    "explain",
+    "count",
+    "size",
+    "itcount",
+]
+
+[[case]]
+id = "m0075"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({})."
+cursor = 18
+expect = [
+    "min",
+    "max",
+    "forEach",
+    "map",
+    "filter",
+    "next",
+    "hasNext",
+    "sleep",
+]
+
+[[case]]
+id = "m0076"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).so"
+cursor = 20
+expect = [
+    "sort",
+]
+
+[[case]]
+id = "m0077"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find().li"
+cursor = 18
+expect = [
+    "limit",
+]
+
+[[case]]
+id = "m0078"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a: 1}).sort({a: 1}).lim"
+cursor = 38
+expect = [
+    "limit",
+]
+
+[[case]]
+id = "m0079"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).pretty()."
+cursor = 27
+expect = [
+    "sort",
+]
+
+[[case]]
+id = "m0080"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).toArray()."
+cursor = 28
+expect = []
+
+[[case]]
+id = "m0081"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).count()."
+cursor = 26
+expect = []
+
+[[case]]
+id = "m0082"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).size()."
+cursor = 25
+expect = []
+
+[[case]]
+id = "m0083"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).itcount()."
+cursor = 28
+expect = []
+
+[[case]]
+id = "m0084"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).explain()."
+cursor = 28
+expect = []
+
+[[case]]
+id = "m0085"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.findOne({})."
+cursor = 21
+expect = []
+
+[[case]]
+id = "m0086"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.insertOne({a: 1})."
+cursor = 27
+expect = []
+
+[[case]]
+id = "m0087"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.countDocuments({})."
+cursor = 28
+expect = []
+
+[[case]]
+id = "m0088"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([])."
+cursor = 23
+expect = [
+    "toArray",
+    "pretty",
+    "explain",
+]
+
+[[case]]
+id = "m0089"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$match: {a: 1}}])."
+cursor = 39
+expect = [
+    "toArray",
+    "pretty",
+    "explain",
+]
+
+[[case]]
+id = "m0090"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([]).s"
+cursor = 24
+expect = []
+
+[[case]]
+id = "m0091"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({})\n  .sort({a: 1})\n  ."
+cursor = 37
+expect = [
+    "limit",
+]
+
+[[case]]
+id = "m0092"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({})\n."
+cursor = 19
+expect = [
+    "sort",
+]
+
+[[case]]
+id = "m0093"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({})\n"
+cursor = 18
+expect = [
+    "db",
+    "show",
+]
+
+[[case]]
+id = "m0094"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({"
+cursor = 15
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+]
+
+[[case]]
+id = "m0095"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({"
+cursor = 15
+expect = [
+    "\"e-mail\"",
+    "\"mi campo\"",
+    "$and",
+    "$or",
+    "$nor",
+    "$expr",
+    "$text",
+    "$comment",
+]
+
+[[case]]
+id = "m0096"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({"
+cursor = 15
+expect = [
+    "$where",
+    "$function",
+    "$accumulator",
+    "$out",
+    "$merge",
+    "$gt",
+    "$match",
+]
+
+[[case]]
+id = "m0097"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({na"
+cursor = 17
+expect = [
+    "name",
+]
+
+[[case]]
+id = "m0098"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({\"na"
+cursor = 18
+expect = []
+
+[[case]]
+id = "m0099"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({name: 1, "
+cursor = 24
+expect = [
+    "email",
+]
+
+[[case]]
+id = "m0100"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({ ag"
+cursor = 18
+expect = [
+    "age",
+]
+
+[[case]]
+id = "m0101"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({e"
+cursor = 16
+expect = [
+    "email",
+    "\"e-mail\"",
+]
+
+[[case]]
+id = "m0102"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$"
+cursor = 16
+expect = [
+    "$and",
+    "$or",
+    "$nor",
+    "$expr",
+    "$text",
+    "$comment",
+]
+
+[[case]]
+id = "m0103"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$o"
+cursor = 17
+expect = [
+    "$or",
+]
+
+[[case]]
+id = "m0104"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$wh"
+cursor = 18
+expect = []
+
+[[case]]
+id = "m0105"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$fu"
+cursor = 18
+expect = []
+
+[[case]]
+id = "m0106"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({name: "
+cursor = 21
+expect = []
+
+[[case]]
+id = "m0107"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({name "
+cursor = 20
+expect = []
+
+[[case]]
+id = "m0108"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({name: 'ab"
+cursor = 24
+expect = []
+
+[[case]]
+id = "m0109"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({age: {"
+cursor = 21
+expect = [
+    "$eq",
+    "$gt",
+    "$gte",
+    "$lt",
+]
+
+[[case]]
+id = "m0110"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({age: {"
+cursor = 21
+expect = [
+    "$in",
+    "$exists",
+    "$regex",
+    "$not",
+    "$elemMatch",
+]
+
+[[case]]
+id = "m0111"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({age: {"
+cursor = 21
+expect = [
+    "_id",
+    "$where",
+    "$function",
+    "$accumulator",
+    "$out",
+    "$merge",
+    "$and",
+    "$match",
+]
+
+[[case]]
+id = "m0112"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({age: {$g"
+cursor = 23
+expect = [
+    "$gt",
+    "$gte",
+]
+
+[[case]]
+id = "m0113"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({age: {$gt: 1, $l"
+cursor = 31
+expect = [
+    "$lt",
+    "$lte",
+]
+
+[[case]]
+id = "m0114"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({age: {$in: ["
+cursor = 27
+expect = []
+
+[[case]]
+id = "m0115"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({age: {$not: {"
+cursor = 28
+expect = [
+    "$gt",
+]
+
+[[case]]
+id = "m0116"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({tags: {$elemMatch: {"
+cursor = 35
+expect = [
+    "$gt",
+    "$and",
+]
+
+[[case]]
+id = "m0117"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({tags: {$elemMatch: {"
+cursor = 35
+expect = [
+    "_id",
+    "name",
+]
+
+[[case]]
+id = "m0118"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$or: [{"
+cursor = 22
+expect = [
+    "name",
+    "$and",
+]
+
+[[case]]
+id = "m0119"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$or: [{a: 1}, {"
+cursor = 30
+expect = [
+    "email",
+]
+
+[[case]]
+id = "m0120"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$and: [{$or: [{"
+cursor = 30
+expect = [
+    "name",
+]
+
+[[case]]
+id = "m0121"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$or: ["
+cursor = 21
+expect = []
+
+[[case]]
+id = "m0122"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$expr: {"
+cursor = 23
+expect = [
+    "$gt",
+    "$eq",
+    "$and",
+]
+
+[[case]]
+id = "m0123"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$expr: {"
+cursor = 23
+expect = [
+    "name",
+    "$where",
+    "$function",
+    "$accumulator",
+    "$out",
+    "$merge",
+]
+
+[[case]]
+id = "m0124"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({$expr: {$and: [{"
+cursor = 31
+expect = [
+    "$gt",
+]
+
+[[case]]
+id = "m0125"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a: /x[/]y/, "
+cursor = 27
+expect = [
+    "name",
+]
+
+[[case]]
+id = "m0126"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a: 1 /* c */, "
+cursor = 29
+expect = [
+    "name",
+]
+
+[[case]]
+id = "m0127"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a: '}', "
+cursor = 23
+expect = [
+    "name",
+]
+
+[[case]]
+id = "m0128"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({\n  name: 1,\n  "
+cursor = 29
+expect = [
+    "email",
+]
+
+[[case]]
+id = "m0129"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({age: 1}).sort({age: -1}).limit(1); db.users.find({"
+cursor = 65
+expect = [
+    "name",
+]
+
+[[case]]
+id = "m0130"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({/* ab"
+cursor = 20
+expect = []
+
+[[case]]
+id = "m0131"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({ // ab"
+cursor = 21
+expect = []
+
+[[case]]
+id = "m0132"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a: /ab"
+cursor = 21
+expect = []
+
+[[case]]
+id = "m0133"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a: `x"
+cursor = 20
+expect = []
+
+[[case]]
+id = "m0134"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a: 1})}"
+cursor = 22
+expect = []
+
+[[case]]
+id = "m0135"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a: [}"
+cursor = 20
+expect = []
+
+[[case]]
+id = "m0136"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}, {"
+cursor = 19
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0137"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}, {na"
+cursor = 21
+expect = [
+    "name",
+]
+
+[[case]]
+id = "m0138"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}, {}, {"
+cursor = 23
+expect = []
+
+[[case]]
+id = "m0139"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).sort({"
+cursor = 24
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0140"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({a: 1, b: {$gt: 3}}).sort({"
+cursor = 41
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0141"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).projection({"
+cursor = 30
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0142"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).hint({"
+cursor = 24
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0143"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.find({}).limit({"
+cursor = 25
+expect = []
+
+[[case]]
+id = "m0144"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.insertOne({"
+cursor = 20
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0145"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.insertMany([{"
+cursor = 22
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0146"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.insertMany([{a: 1}, {"
+cursor = 30
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0147"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.createIndex({"
+cursor = 22
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0148"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.replaceOne({a: 1}, {"
+cursor = 29
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0149"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.findOne({"
+cursor = 18
+expect = [
+    "name",
+    "$or",
+]
+
+[[case]]
+id = "m0150"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.countDocuments({"
+cursor = 25
+expect = [
+    "name",
+    "$or",
+]
+
+[[case]]
+id = "m0151"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.distinct('a', {"
+cursor = 24
+expect = [
+    "name",
+    "$or",
+]
+
+[[case]]
+id = "m0152"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.deleteMany({"
+cursor = 21
+expect = [
+    "name",
+    "$or",
+]
+
+[[case]]
+id = "m0153"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.updateOne({"
+cursor = 20
+expect = [
+    "name",
+    "$or",
+]
+
+[[case]]
+id = "m0154"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.findOneAndUpdate({"
+cursor = 27
+expect = [
+    "name",
+]
+
+[[case]]
+id = "m0155"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.findOneAndDelete({"
+cursor = 27
+expect = [
+    "name",
+]
+
+[[case]]
+id = "m0156"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.updateOne({a: 1}, {"
+cursor = 28
+expect = [
+    "$set",
+    "$unset",
+    "$inc",
+]
+
+[[case]]
+id = "m0157"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.updateOne({a: 1}, {"
+cursor = 28
+expect = [
+    "name",
+    "$where",
+    "$and",
+]
+
+[[case]]
+id = "m0158"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.updateOne({a: 1}, {$set: {"
+cursor = 35
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0159"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.updateOne({a: 1}, {$inc: {a: 1}, $"
+cursor = 43
+expect = [
+    "$set",
+]
+
+[[case]]
+id = "m0160"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.updateOne({a: 1}, {$s"
+cursor = 30
+expect = [
+    "$set",
+    "$setOnInsert",
+]
+
+[[case]]
+id = "m0161"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.updateOne({a: 1}, [{"
+cursor = 29
+expect = [
+    "$set",
+    "$unset",
+    "$project",
+]
+
+[[case]]
+id = "m0162"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getSiblingDB('otra').events.find({"
+cursor = 37
+expect = [
+    "_id",
+    "kind",
+    "at",
+]
+
+[[case]]
+id = "m0163"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.getCollection('orders').find({"
+cursor = 33
+expect = [
+    "_id",
+    "total",
+    "user_id",
+]
+
+[[case]]
+id = "m0164"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db['orders'].find({"
+cursor = 19
+expect = [
+    "_id",
+    "total",
+    "user_id",
+]
+
+[[case]]
+id = "m0165"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.audit.log.find({"
+cursor = 19
+expect = [
+    "_id",
+    "ts",
+]
+
+[[case]]
+id = "m0166"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.nada.find({"
+cursor = 14
+expect = [
+    "$and",
+    "$or",
+    "$nor",
+    "$expr",
+    "$text",
+    "$comment",
+]
+
+[[case]]
+id = "m0167"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "vacio"
+text = "db.vacia.find({"
+cursor = 15
+expect = [
+    "$and",
+    "$or",
+    "$nor",
+    "$expr",
+    "$text",
+    "$comment",
+]
+
+[[case]]
+id = "m0168"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{"
+cursor = 21
+expect = [
+    "$match",
+    "$group",
+    "$project",
+    "$sort",
+    "$limit",
+]
+
+[[case]]
+id = "m0169"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{"
+cursor = 21
+expect = [
+    "$where",
+    "$function",
+    "$accumulator",
+    "$out",
+    "$merge",
+    "name",
+]
+
+[[case]]
+id = "m0170"
+group = "mongo"
+mode = "top1"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$m"
+cursor = 23
+expect = [
+    "$match",
+]
+
+[[case]]
+id = "m0171"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$o"
+cursor = 23
+expect = [
+    "$out",
+]
+
+[[case]]
+id = "m0172"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$me"
+cursor = 24
+expect = [
+    "$merge",
+]
+
+[[case]]
+id = "m0173"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$match: {"
+cursor = 30
+expect = [
+    "name",
+    "$and",
+    "$or",
+]
+
+[[case]]
+id = "m0174"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$match: {a: 1}}, {"
+cursor = 39
+expect = [
+    "$group",
+]
+
+[[case]]
+id = "m0175"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$match: {a: 1}}, {$group: {"
+cursor = 48
+expect = [
+    "_id",
+]
+
+[[case]]
+id = "m0176"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$group: {_id: '$a', n: {"
+cursor = 45
+expect = [
+    "$sum",
+    "$avg",
+    "$min",
+    "$max",
+    "$first",
+]
+
+[[case]]
+id = "m0177"
+group = "mongo"
+mode = "absent"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$group: {_id: '$a', n: {"
+cursor = 45
+expect = [
+    "$accumulator",
+    "$function",
+    "_id",
+    "name",
+]
+
+[[case]]
+id = "m0178"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$group: {_id: {"
+cursor = 36
+expect = [
+    "$year",
+    "$dateToString",
+]
+
+[[case]]
+id = "m0179"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$project: {"
+cursor = 32
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0180"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$project: {x: {"
+cursor = 36
+expect = [
+    "$concat",
+    "$cond",
+]
+
+[[case]]
+id = "m0181"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$project: {x: {$cond: [{"
+cursor = 45
+expect = [
+    "$gt",
+]
+
+[[case]]
+id = "m0182"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$addFields: {"
+cursor = 34
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0183"
+group = "mongo"
+mode = "set"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$sort: {"
+cursor = 29
+expect = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "\"e-mail\"",
+    "\"mi campo\"",
+]
+
+[[case]]
+id = "m0184"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$set: {t: {"
+cursor = 32
+expect = [
+    "$add",
+]
+
+[[case]]
+id = "m0185"
+group = "mongo"
+mode = "ordered"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$lookup: {"
+cursor = 31
+expect = [
+    "from",
+    "localField",
+    "foreignField",
+    "as",
+    "let",
+    "pipeline",
+]
+
+[[case]]
+id = "m0186"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$lookup: {from: 'orders', pipeline: [{"
+cursor = 59
+expect = [
+    "$match",
+]
+
+[[case]]
+id = "m0187"
+group = "mongo"
+mode = "contains"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$facet: {a: [{"
+cursor = 35
+expect = [
+    "$match",
+]
+
+[[case]]
+id = "m0188"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$facet: {"
+cursor = 30
+expect = []
+
+[[case]]
+id = "m0189"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$limit: "
+cursor = 29
+expect = []
+
+[[case]]
+id = "m0190"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate(["
+cursor = 20
+expect = []
+
+[[case]]
+id = "m0191"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate("
+cursor = 19
+expect = []
+
+[[case]]
+id = "m0192"
+group = "mongo"
+mode = "empty"
+engine = "mongodb"
+catalog = "tienda"
+text = "db.users.aggregate([{$match: {a: 1}}], {"
+cursor = 40
+expect = []

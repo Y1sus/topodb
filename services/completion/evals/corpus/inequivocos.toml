@@ -1,0 +1,4835 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Casos inequívocos (top-1, orden o vacío).
+[[case]]
+id = "c0001"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes WHERE RAZ"
+cursor = 32
+expect = [
+    "razon_social",
+]
+
+[[case]]
+id = "c0002"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT z.RFC FROM clientes z"
+cursor = 12
+expect = [
+    "rfc",
+]
+
+[[case]]
+id = "c0003"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes AS x ORDER BY x.ema"
+cursor = 42
+expect = [
+    "email",
+]
+
+[[case]]
+id = "c0004"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT 1 FROM clientes GROUP BY Fec"
+cursor = 35
+expect = [
+    "fecha_alta",
+]
+
+[[case]]
+id = "c0005"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "UPDATE clientes SET est"
+cursor = 23
+expect = [
+    "estatus",
+]
+
+[[case]]
+id = "c0006"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT  FROM clientes"
+cursor = 7
+expect = [
+    "id",
+    "rfc",
+    "email",
+    "estatus",
+    "fecha_alta",
+]
+
+[[case]]
+id = "c0007"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT clientes. FROM clientes"
+cursor = 16
+expect = [
+    "id",
+    "rfc",
+    "email",
+    "estatus",
+    "fecha_alta",
+]
+
+[[case]]
+id = "c0008"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT  FROM clientes, pedidos"
+cursor = 7
+expect = [
+    "id",
+    "rfc",
+    "email",
+    "total",
+    "estatus",
+]
+
+[[case]]
+id = "c0009"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes a JOIN pedidos AS b ON a.id = b.CLI"
+cursor = 58
+expect = [
+    "cliente_id",
+]
+
+[[case]]
+id = "c0010"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes a, pedidos b WHERE b.cli"
+cursor = 47
+expect = [
+    "cliente_id",
+]
+
+[[case]]
+id = "c0011"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes a JOIN pedidos b ON a.id = b."
+cursor = 52
+expect = [
+    "id",
+    "total",
+    "estatus",
+    "cliente_id",
+    "fecha_pedido",
+]
+
+[[case]]
+id = "c0012"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM Cl"
+cursor = 16
+expect = [
+    "clientes",
+]
+
+[[case]]
+id = "c0013"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes z JOIN cl"
+cursor = 32
+expect = [
+    "clientes",
+]
+
+[[case]]
+id = "c0014"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "INSERT INTO cl"
+cursor = 14
+expect = [
+    "clientes",
+]
+
+[[case]]
+id = "c0015"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "TRUNCATE TABLE cl"
+cursor = 17
+expect = [
+    "clientes",
+]
+
+[[case]]
+id = "c0016"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM pedidos WHERE cli"
+cursor = 31
+expect = [
+    "cliente_id",
+]
+
+[[case]]
+id = "c0017"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT z.tot FROM pedidos z"
+cursor = 12
+expect = [
+    "total",
+]
+
+[[case]]
+id = "c0018"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM pedidos AS x ORDER BY x.fec"
+cursor = 41
+expect = [
+    "fecha_pedido",
+]
+
+[[case]]
+id = "c0019"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT 1 FROM pedidos GROUP BY EST"
+cursor = 34
+expect = [
+    "estatus",
+]
+
+[[case]]
+id = "c0020"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT  FROM pedidos"
+cursor = 7
+expect = [
+    "id",
+    "total",
+    "estatus",
+    "cliente_id",
+    "fecha_pedido",
+]
+
+[[case]]
+id = "c0021"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT pedidos. FROM pedidos"
+cursor = 15
+expect = [
+    "id",
+    "total",
+    "estatus",
+    "cliente_id",
+    "fecha_pedido",
+]
+
+[[case]]
+id = "c0022"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT  FROM pedidos, pedido_items"
+cursor = 7
+expect = [
+    "id",
+    "total",
+    "precio",
+    "estatus",
+    "cantidad",
+]
+
+[[case]]
+id = "c0023"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM pedidos a JOIN pedido_items AS b ON a.id = b.PED"
+cursor = 62
+expect = [
+    "pedido_id",
+]
+
+[[case]]
+id = "c0024"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM pedidos a, pedido_items b WHERE b.ped"
+cursor = 51
+expect = [
+    "pedido_id",
+]
+
+[[case]]
+id = "c0025"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM pedidos a JOIN pedido_items b ON a.id = b."
+cursor = 56
+expect = [
+    "id",
+    "precio",
+    "cantidad",
+    "pedido_id",
+    "producto_id",
+]
+
+[[case]]
+id = "c0026"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM PEDIDOS"
+cursor = 21
+expect = [
+    "pedidos",
+]
+
+[[case]]
+id = "c0027"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes z JOIN pedidos"
+cursor = 37
+expect = [
+    "pedidos",
+]
+
+[[case]]
+id = "c0028"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "INSERT INTO pedidos"
+cursor = 19
+expect = [
+    "pedidos",
+]
+
+[[case]]
+id = "c0029"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "TRUNCATE TABLE pedidos"
+cursor = 22
+expect = [
+    "pedidos",
+]
+
+[[case]]
+id = "c0030"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM pedido_items WHERE PEDIDO_ID"
+cursor = 42
+expect = [
+    "pedido_id",
+]
+
+[[case]]
+id = "c0031"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT z.PROD FROM pedido_items z"
+cursor = 13
+expect = [
+    "producto_id",
+]
+
+[[case]]
+id = "c0032"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM pedido_items AS x ORDER BY x.Can"
+cursor = 46
+expect = [
+    "cantidad",
+]
+
+[[case]]
+id = "c0033"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT 1 FROM pedido_items GROUP BY prec"
+cursor = 40
+expect = [
+    "precio",
+]
+
+[[case]]
+id = "c0034"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT  FROM pedido_items"
+cursor = 7
+expect = [
+    "id",
+    "precio",
+    "cantidad",
+    "pedido_id",
+    "producto_id",
+]
+
+[[case]]
+id = "c0035"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT pedido_items. FROM pedido_items"
+cursor = 20
+expect = [
+    "id",
+    "precio",
+    "cantidad",
+    "pedido_id",
+    "producto_id",
+]
+
+[[case]]
+id = "c0036"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT  FROM pedido_items, productos"
+cursor = 7
+expect = [
+    "id",
+    "sku",
+    "nombre",
+    "precio",
+    "cantidad",
+]
+
+[[case]]
+id = "c0037"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM pedido_items a JOIN productos AS b ON a.id = b.nom"
+cursor = 64
+expect = [
+    "nombre",
+]
+
+[[case]]
+id = "c0038"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM pedido_items a, productos b WHERE b.nom"
+cursor = 53
+expect = [
+    "nombre",
+]
+
+[[case]]
+id = "c0039"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM pedido_items a JOIN productos b ON a.id = b."
+cursor = 58
+expect = [
+    "id",
+    "sku",
+    "nombre",
+    "precio",
+    "existencia",
+]
+
+[[case]]
+id = "c0040"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM PEDIDO_"
+cursor = 21
+expect = [
+    "pedido_items",
+]
+
+[[case]]
+id = "c0041"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes z JOIN pedido_"
+cursor = 37
+expect = [
+    "pedido_items",
+]
+
+[[case]]
+id = "c0042"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "INSERT INTO pedido_"
+cursor = 19
+expect = [
+    "pedido_items",
+]
+
+[[case]]
+id = "c0043"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "TRUNCATE TABLE pedido_"
+cursor = 22
+expect = [
+    "pedido_items",
+]
+
+[[case]]
+id = "c0044"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM productos WHERE NOM"
+cursor = 33
+expect = [
+    "nombre",
+]
+
+[[case]]
+id = "c0045"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT z.sku FROM productos z"
+cursor = 12
+expect = [
+    "sku",
+]
+
+[[case]]
+id = "c0046"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM productos AS x ORDER BY x.prec"
+cursor = 44
+expect = [
+    "precio",
+]
+
+[[case]]
+id = "c0047"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT 1 FROM productos GROUP BY existe"
+cursor = 39
+expect = [
+    "existencia",
+]
+
+[[case]]
+id = "c0048"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT  FROM productos"
+cursor = 7
+expect = [
+    "id",
+    "sku",
+    "nombre",
+    "precio",
+    "existencia",
+]
+
+[[case]]
+id = "c0049"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT productos. FROM productos"
+cursor = 17
+expect = [
+    "id",
+    "sku",
+    "nombre",
+    "precio",
+    "existencia",
+]
+
+[[case]]
+id = "c0050"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT  FROM productos, clientes"
+cursor = 7
+expect = [
+    "id",
+    "rfc",
+    "sku",
+    "email",
+    "nombre",
+]
+
+[[case]]
+id = "c0051"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM productos a JOIN clientes AS b ON a.id = b.raz"
+cursor = 60
+expect = [
+    "razon_social",
+]
+
+[[case]]
+id = "c0052"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM productos a, clientes b WHERE b.raz"
+cursor = 49
+expect = [
+    "razon_social",
+]
+
+[[case]]
+id = "c0053"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM productos a JOIN clientes b ON a.id = b."
+cursor = 54
+expect = [
+    "id",
+    "rfc",
+    "email",
+    "estatus",
+    "fecha_alta",
+]
+
+[[case]]
+id = "c0054"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM Pr"
+cursor = 16
+expect = [
+    "productos",
+]
+
+[[case]]
+id = "c0055"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes z JOIN pr"
+cursor = 32
+expect = [
+    "productos",
+]
+
+[[case]]
+id = "c0056"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "INSERT INTO pr"
+cursor = 14
+expect = [
+    "productos",
+]
+
+[[case]]
+id = "c0057"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "TRUNCATE TABLE pr"
+cursor = 17
+expect = [
+    "productos",
+]
+
+[[case]]
+id = "c0058"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "USE t"
+cursor = 5
+expect = [
+    "tienda",
+]
+
+[[case]]
+id = "c0059"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM t"
+cursor = 15
+expect = [
+    "tienda",
+]
+
+[[case]]
+id = "c0060"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM tienda.cl"
+cursor = 23
+expect = [
+    "clientes",
+]
+
+[[case]]
+id = "c0061"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM tienda.clientes t WHERE t.est"
+cursor = 43
+expect = [
+    "estatus",
+]
+
+[[case]]
+id = "c0062"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM tienda.pedidos"
+cursor = 28
+expect = [
+    "pedidos",
+]
+
+[[case]]
+id = "c0063"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM tienda.pedidos t WHERE t.est"
+cursor = 42
+expect = [
+    "estatus",
+]
+
+[[case]]
+id = "c0064"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM tienda.pedido_"
+cursor = 28
+expect = [
+    "pedido_items",
+]
+
+[[case]]
+id = "c0065"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM tienda.pedido_items t WHERE t.prec"
+cursor = 48
+expect = [
+    "precio",
+]
+
+[[case]]
+id = "c0066"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM tienda.pr"
+cursor = 23
+expect = [
+    "productos",
+]
+
+[[case]]
+id = "c0067"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM tienda.productos t WHERE t.existe"
+cursor = 47
+expect = [
+    "existencia",
+]
+
+[[case]]
+id = "c0068"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "USE rh"
+cursor = 6
+expect = [
+    "rh",
+]
+
+[[case]]
+id = "c0069"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM rh"
+cursor = 16
+expect = [
+    "rh",
+]
+
+[[case]]
+id = "c0070"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM rh.em"
+cursor = 19
+expect = [
+    "empleados",
+]
+
+[[case]]
+id = "c0071"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM rh.empleados t WHERE t.sal"
+cursor = 40
+expect = [
+    "salario",
+]
+
+[[case]]
+id = "c0072"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM rh.va"
+cursor = 19
+expect = [
+    "vacaciones",
+]
+
+[[case]]
+id = "c0073"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM rh.vacaciones t WHERE t.dia"
+cursor = 41
+expect = [
+    "dias",
+]
+
+[[case]]
+id = "c0074"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "USE re"
+cursor = 6
+expect = [
+    "reportes",
+]
+
+[[case]]
+id = "c0075"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM re"
+cursor = 16
+expect = [
+    "reportes",
+]
+
+[[case]]
+id = "c0076"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados WHERE NOM"
+cursor = 33
+expect = [
+    "nombre_completo",
+]
+
+[[case]]
+id = "c0077"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT z.fec FROM empleados z"
+cursor = 12
+expect = [
+    "fecha_ingreso",
+]
+
+[[case]]
+id = "c0078"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM empleados AS x ORDER BY x.Sal"
+cursor = 43
+expect = [
+    "salario_base",
+]
+
+[[case]]
+id = "c0079"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT 1 FROM empleados GROUP BY dep"
+cursor = 36
+expect = [
+    "departamento_id",
+]
+
+[[case]]
+id = "c0080"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT  FROM empleados"
+cursor = 7
+expect = [
+    "id",
+    "salario_base",
+    "fecha_ingreso",
+    "departamento_id",
+    "nombre_completo",
+]
+
+[[case]]
+id = "c0081"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT empleados. FROM empleados"
+cursor = 17
+expect = [
+    "id",
+    "salario_base",
+    "fecha_ingreso",
+    "departamento_id",
+    "nombre_completo",
+]
+
+[[case]]
+id = "c0082"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT  FROM empleados, departamentos"
+cursor = 7
+expect = [
+    "id",
+    "nombre",
+    "jefe_id",
+    "salario_base",
+    "fecha_ingreso",
+]
+
+[[case]]
+id = "c0083"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados a JOIN departamentos AS b ON a.id = b.nom"
+cursor = 65
+expect = [
+    "nombre",
+]
+
+[[case]]
+id = "c0084"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados a, departamentos b WHERE b.nom"
+cursor = 54
+expect = [
+    "nombre",
+]
+
+[[case]]
+id = "c0085"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados a JOIN departamentos b ON a.id = b."
+cursor = 59
+expect = [
+    "id",
+    "nombre",
+    "jefe_id",
+    "presupuesto_anual",
+]
+
+[[case]]
+id = "c0086"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM EM"
+cursor = 16
+expect = [
+    "empleados",
+]
+
+[[case]]
+id = "c0087"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM empleados z JOIN em"
+cursor = 33
+expect = [
+    "empleados",
+]
+
+[[case]]
+id = "c0088"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "INSERT INTO em"
+cursor = 14
+expect = [
+    "empleados",
+]
+
+[[case]]
+id = "c0089"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "TRUNCATE TABLE em"
+cursor = 17
+expect = [
+    "empleados",
+]
+
+[[case]]
+id = "c0090"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM departamentos WHERE nom"
+cursor = 37
+expect = [
+    "nombre",
+]
+
+[[case]]
+id = "c0091"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT z.Jef FROM departamentos z"
+cursor = 12
+expect = [
+    "jefe_id",
+]
+
+[[case]]
+id = "c0092"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM departamentos AS x ORDER BY x.pres"
+cursor = 48
+expect = [
+    "presupuesto_anual",
+]
+
+[[case]]
+id = "c0093"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT  FROM departamentos"
+cursor = 7
+expect = [
+    "id",
+    "nombre",
+    "jefe_id",
+    "presupuesto_anual",
+]
+
+[[case]]
+id = "c0094"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT departamentos. FROM departamentos"
+cursor = 21
+expect = [
+    "id",
+    "nombre",
+    "jefe_id",
+    "presupuesto_anual",
+]
+
+[[case]]
+id = "c0095"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT  FROM departamentos, nominas"
+cursor = 7
+expect = [
+    "id",
+    "nombre",
+    "jefe_id",
+    "periodo",
+    "monto_neto",
+]
+
+[[case]]
+id = "c0096"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM departamentos a JOIN nominas AS b ON a.id = b.EMP"
+cursor = 63
+expect = [
+    "empleado_id",
+]
+
+[[case]]
+id = "c0097"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM departamentos a, nominas b WHERE b.emp"
+cursor = 52
+expect = [
+    "empleado_id",
+]
+
+[[case]]
+id = "c0098"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM departamentos a JOIN nominas b ON a.id = b."
+cursor = 57
+expect = [
+    "id",
+    "periodo",
+    "monto_neto",
+    "empleado_id",
+    "monto_bruto",
+]
+
+[[case]]
+id = "c0099"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM de"
+cursor = 16
+expect = [
+    "departamentos",
+]
+
+[[case]]
+id = "c0100"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM empleados z JOIN de"
+cursor = 33
+expect = [
+    "departamentos",
+]
+
+[[case]]
+id = "c0101"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "INSERT INTO de"
+cursor = 14
+expect = [
+    "departamentos",
+]
+
+[[case]]
+id = "c0102"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "TRUNCATE TABLE de"
+cursor = 17
+expect = [
+    "departamentos",
+]
+
+[[case]]
+id = "c0103"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM nominas WHERE emp"
+cursor = 31
+expect = [
+    "empleado_id",
+]
+
+[[case]]
+id = "c0104"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT z.peri FROM nominas z"
+cursor = 13
+expect = [
+    "periodo",
+]
+
+[[case]]
+id = "c0105"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM nominas AS x ORDER BY x.monto_b"
+cursor = 45
+expect = [
+    "monto_bruto",
+]
+
+[[case]]
+id = "c0106"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT 1 FROM nominas GROUP BY Monto_n"
+cursor = 38
+expect = [
+    "monto_neto",
+]
+
+[[case]]
+id = "c0107"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "UPDATE nominas SET ISR"
+cursor = 22
+expect = [
+    "isr_retenido",
+]
+
+[[case]]
+id = "c0108"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT  FROM nominas"
+cursor = 7
+expect = [
+    "id",
+    "periodo",
+    "monto_neto",
+    "empleado_id",
+    "monto_bruto",
+]
+
+[[case]]
+id = "c0109"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT nominas. FROM nominas"
+cursor = 15
+expect = [
+    "id",
+    "periodo",
+    "monto_neto",
+    "empleado_id",
+    "monto_bruto",
+]
+
+[[case]]
+id = "c0110"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT  FROM nominas, facturas"
+cursor = 7
+expect = [
+    "id",
+    "moneda",
+    "periodo",
+    "monto_neto",
+    "empleado_id",
+]
+
+[[case]]
+id = "c0111"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM nominas a JOIN facturas AS b ON a.id = b.fol"
+cursor = 58
+expect = [
+    "folio_fiscal",
+]
+
+[[case]]
+id = "c0112"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM nominas a, facturas b WHERE b.fol"
+cursor = 47
+expect = [
+    "folio_fiscal",
+]
+
+[[case]]
+id = "c0113"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM nominas a JOIN facturas b ON a.id = b."
+cursor = 52
+expect = [
+    "id",
+    "moneda",
+    "vencimiento",
+    "folio_fiscal",
+    "proveedor_id",
+]
+
+[[case]]
+id = "c0114"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM no"
+cursor = 16
+expect = [
+    "nominas",
+]
+
+[[case]]
+id = "c0115"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados z JOIN no"
+cursor = 33
+expect = [
+    "nominas",
+]
+
+[[case]]
+id = "c0116"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "INSERT INTO no"
+cursor = 14
+expect = [
+    "nominas",
+]
+
+[[case]]
+id = "c0117"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "TRUNCATE TABLE no"
+cursor = 17
+expect = [
+    "nominas",
+]
+
+[[case]]
+id = "c0118"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM facturas WHERE FOL"
+cursor = 32
+expect = [
+    "folio_fiscal",
+]
+
+[[case]]
+id = "c0119"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT z.prov FROM facturas z"
+cursor = 13
+expect = [
+    "proveedor_id",
+]
+
+[[case]]
+id = "c0120"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM facturas AS x ORDER BY x.imp"
+cursor = 42
+expect = [
+    "importe_total",
+]
+
+[[case]]
+id = "c0121"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT 1 FROM facturas GROUP BY MONE"
+cursor = 36
+expect = [
+    "moneda",
+]
+
+[[case]]
+id = "c0122"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "UPDATE facturas SET ven"
+cursor = 23
+expect = [
+    "vencimiento",
+]
+
+[[case]]
+id = "c0123"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT  FROM facturas"
+cursor = 7
+expect = [
+    "id",
+    "moneda",
+    "vencimiento",
+    "folio_fiscal",
+    "proveedor_id",
+]
+
+[[case]]
+id = "c0124"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT facturas. FROM facturas"
+cursor = 16
+expect = [
+    "id",
+    "moneda",
+    "vencimiento",
+    "folio_fiscal",
+    "proveedor_id",
+]
+
+[[case]]
+id = "c0125"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT  FROM facturas, proveedores"
+cursor = 7
+expect = [
+    "id",
+    "rfc",
+    "moneda",
+    "vencimiento",
+    "folio_fiscal",
+]
+
+[[case]]
+id = "c0126"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM facturas a JOIN proveedores AS b ON a.id = b.raz"
+cursor = 62
+expect = [
+    "razon_social",
+]
+
+[[case]]
+id = "c0127"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM facturas a, proveedores b WHERE b.raz"
+cursor = 51
+expect = [
+    "razon_social",
+]
+
+[[case]]
+id = "c0128"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM facturas a JOIN proveedores b ON a.id = b."
+cursor = 56
+expect = [
+    "id",
+    "rfc",
+    "razon_social",
+    "contacto_nombre",
+    "telefono_oficina",
+]
+
+[[case]]
+id = "c0129"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM Fa"
+cursor = 16
+expect = [
+    "facturas",
+]
+
+[[case]]
+id = "c0130"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM empleados z JOIN fa"
+cursor = 33
+expect = [
+    "facturas",
+]
+
+[[case]]
+id = "c0131"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "INSERT INTO fa"
+cursor = 14
+expect = [
+    "facturas",
+]
+
+[[case]]
+id = "c0132"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "TRUNCATE TABLE fa"
+cursor = 17
+expect = [
+    "facturas",
+]
+
+[[case]]
+id = "c0133"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM proveedores WHERE RAZ"
+cursor = 35
+expect = [
+    "razon_social",
+]
+
+[[case]]
+id = "c0134"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT z.RFC FROM proveedores z"
+cursor = 12
+expect = [
+    "rfc",
+]
+
+[[case]]
+id = "c0135"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM proveedores AS x ORDER BY x.Contac"
+cursor = 48
+expect = [
+    "contacto_nombre",
+]
+
+[[case]]
+id = "c0136"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT 1 FROM proveedores GROUP BY tel"
+cursor = 38
+expect = [
+    "telefono_oficina",
+]
+
+[[case]]
+id = "c0137"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT  FROM proveedores"
+cursor = 7
+expect = [
+    "id",
+    "rfc",
+    "razon_social",
+    "contacto_nombre",
+    "telefono_oficina",
+]
+
+[[case]]
+id = "c0138"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT proveedores. FROM proveedores"
+cursor = 19
+expect = [
+    "id",
+    "rfc",
+    "razon_social",
+    "contacto_nombre",
+    "telefono_oficina",
+]
+
+[[case]]
+id = "c0139"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT  FROM proveedores, empleados"
+cursor = 7
+expect = [
+    "id",
+    "rfc",
+    "razon_social",
+    "salario_base",
+    "fecha_ingreso",
+]
+
+[[case]]
+id = "c0140"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM proveedores a JOIN empleados AS b ON a.id = b.nom"
+cursor = 63
+expect = [
+    "nombre_completo",
+]
+
+[[case]]
+id = "c0141"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM proveedores a, empleados b WHERE b.nom"
+cursor = 52
+expect = [
+    "nombre_completo",
+]
+
+[[case]]
+id = "c0142"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM proveedores a JOIN empleados b ON a.id = b."
+cursor = 57
+expect = [
+    "id",
+    "salario_base",
+    "fecha_ingreso",
+    "departamento_id",
+    "nombre_completo",
+]
+
+[[case]]
+id = "c0143"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM PR"
+cursor = 16
+expect = [
+    "proveedores",
+]
+
+[[case]]
+id = "c0144"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM empleados z JOIN pr"
+cursor = 33
+expect = [
+    "proveedores",
+]
+
+[[case]]
+id = "c0145"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "INSERT INTO pr"
+cursor = 14
+expect = [
+    "proveedores",
+]
+
+[[case]]
+id = "c0146"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "TRUNCATE TABLE pr"
+cursor = 17
+expect = [
+    "proveedores",
+]
+
+[[case]]
+id = "c0147"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "USE er"
+cursor = 6
+expect = [
+    "erp",
+]
+
+[[case]]
+id = "c0148"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM er"
+cursor = 16
+expect = [
+    "erp",
+]
+
+[[case]]
+id = "c0149"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.em"
+cursor = 20
+expect = [
+    "empleados",
+]
+
+[[case]]
+id = "c0150"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.empleados t WHERE t.dep"
+cursor = 41
+expect = [
+    "departamento_id",
+]
+
+[[case]]
+id = "c0151"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.de"
+cursor = 20
+expect = [
+    "departamentos",
+]
+
+[[case]]
+id = "c0152"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.departamentos t WHERE t.pres"
+cursor = 46
+expect = [
+    "presupuesto_anual",
+]
+
+[[case]]
+id = "c0153"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.no"
+cursor = 20
+expect = [
+    "nominas",
+]
+
+[[case]]
+id = "c0154"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.nominas t WHERE t.isr"
+cursor = 39
+expect = [
+    "isr_retenido",
+]
+
+[[case]]
+id = "c0155"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.fa"
+cursor = 20
+expect = [
+    "facturas",
+]
+
+[[case]]
+id = "c0156"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.facturas t WHERE t.ven"
+cursor = 40
+expect = [
+    "vencimiento",
+]
+
+[[case]]
+id = "c0157"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.pr"
+cursor = 20
+expect = [
+    "proveedores",
+]
+
+[[case]]
+id = "c0158"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM erp.proveedores t WHERE t.tel"
+cursor = 43
+expect = [
+    "telefono_oficina",
+]
+
+[[case]]
+id = "c0159"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "USE a"
+cursor = 5
+expect = [
+    "almacen",
+]
+
+[[case]]
+id = "c0160"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM a"
+cursor = 15
+expect = [
+    "almacen",
+]
+
+[[case]]
+id = "c0161"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM almacen.in"
+cursor = 24
+expect = [
+    "inventario",
+]
+
+[[case]]
+id = "c0162"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM almacen.inventario t WHERE t.ubi"
+cursor = 46
+expect = [
+    "ubicacion",
+]
+
+[[case]]
+id = "c0163"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM almacen.mo"
+cursor = 24
+expect = [
+    "movimientos",
+]
+
+[[case]]
+id = "c0164"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM almacen.movimientos t WHERE t.fec"
+cursor = 47
+expect = [
+    "fecha_movimiento",
+]
+
+[[case]]
+id = "c0165"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "USE b"
+cursor = 5
+expect = [
+    "bi",
+]
+
+[[case]]
+id = "c0166"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM b"
+cursor = 15
+expect = [
+    "bi",
+]
+
+[[case]]
+id = "c0167"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT matr FROM alumnos"
+cursor = 11
+expect = [
+    "matricula",
+]
+
+[[case]]
+id = "c0168"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM alumnos WHERE APELLIDO_P"
+cursor = 38
+expect = [
+    "apellido_paterno",
+]
+
+[[case]]
+id = "c0169"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT z.APELLIDO_M FROM alumnos z"
+cursor = 19
+expect = [
+    "apellido_materno",
+]
+
+[[case]]
+id = "c0170"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos AS x ORDER BY x.car"
+cursor = 41
+expect = [
+    "carrera_id",
+]
+
+[[case]]
+id = "c0171"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT 1 FROM alumnos GROUP BY ING"
+cursor = 34
+expect = [
+    "ingreso",
+]
+
+[[case]]
+id = "c0172"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT  FROM alumnos"
+cursor = 7
+expect = [
+    "ingreso",
+    "matricula",
+    "carrera_id",
+    "apellido_materno",
+    "apellido_paterno",
+]
+
+[[case]]
+id = "c0173"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT alumnos. FROM alumnos"
+cursor = 15
+expect = [
+    "ingreso",
+    "matricula",
+    "carrera_id",
+    "apellido_materno",
+    "apellido_paterno",
+]
+
+[[case]]
+id = "c0174"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT  FROM alumnos, materias"
+cursor = 7
+expect = [
+    "clave",
+    "titulo",
+    "ingreso",
+    "creditos",
+    "semestre",
+]
+
+[[case]]
+id = "c0175"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM alumnos a JOIN materias AS b ON a.matricula = b.CLA"
+cursor = 65
+expect = [
+    "clave",
+]
+
+[[case]]
+id = "c0176"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM alumnos a, materias b WHERE b.cla"
+cursor = 47
+expect = [
+    "clave",
+]
+
+[[case]]
+id = "c0177"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM alumnos a JOIN materias AS b ON a.matricula = b.tit"
+cursor = 65
+expect = [
+    "titulo",
+]
+
+[[case]]
+id = "c0178"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM alumnos a, materias b WHERE b.tit"
+cursor = 47
+expect = [
+    "titulo",
+]
+
+[[case]]
+id = "c0179"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM alumnos a JOIN materias b ON a.id = b."
+cursor = 52
+expect = [
+    "clave",
+    "titulo",
+    "creditos",
+    "semestre",
+]
+
+[[case]]
+id = "c0180"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM al"
+cursor = 16
+expect = [
+    "alumnos",
+]
+
+[[case]]
+id = "c0181"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos z JOIN al"
+cursor = 31
+expect = [
+    "alumnos",
+]
+
+[[case]]
+id = "c0182"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "INSERT INTO al"
+cursor = 14
+expect = [
+    "alumnos",
+]
+
+[[case]]
+id = "c0183"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "TRUNCATE TABLE al"
+cursor = 17
+expect = [
+    "alumnos",
+]
+
+[[case]]
+id = "c0184"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT Cla FROM materias"
+cursor = 10
+expect = [
+    "clave",
+]
+
+[[case]]
+id = "c0185"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM materias WHERE TIT"
+cursor = 32
+expect = [
+    "titulo",
+]
+
+[[case]]
+id = "c0186"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT z.cred FROM materias z"
+cursor = 13
+expect = [
+    "creditos",
+]
+
+[[case]]
+id = "c0187"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM materias AS x ORDER BY x.seme"
+cursor = 43
+expect = [
+    "semestre",
+]
+
+[[case]]
+id = "c0188"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT  FROM materias"
+cursor = 7
+expect = [
+    "clave",
+    "titulo",
+    "creditos",
+    "semestre",
+]
+
+[[case]]
+id = "c0189"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT materias. FROM materias"
+cursor = 16
+expect = [
+    "clave",
+    "titulo",
+    "creditos",
+    "semestre",
+]
+
+[[case]]
+id = "c0190"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT  FROM materias, calificaciones"
+cursor = 7
+expect = [
+    "clave",
+    "final",
+    "titulo",
+    "creditos",
+    "semestre",
+]
+
+[[case]]
+id = "c0191"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM materias a JOIN calificaciones AS b ON a.clave = b.alu"
+cursor = 68
+expect = [
+    "alumno_matricula",
+]
+
+[[case]]
+id = "c0192"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM materias a, calificaciones b WHERE b.alu"
+cursor = 54
+expect = [
+    "alumno_matricula",
+]
+
+[[case]]
+id = "c0193"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM materias a JOIN calificaciones AS b ON a.clave = b.Mate"
+cursor = 69
+expect = [
+    "materia_clave",
+]
+
+[[case]]
+id = "c0194"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM materias a, calificaciones b WHERE b.mate"
+cursor = 55
+expect = [
+    "materia_clave",
+]
+
+[[case]]
+id = "c0195"
+group = "inequivoco"
+mode = "ordered"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM materias a JOIN calificaciones b ON a.id = b."
+cursor = 59
+expect = [
+    "final",
+    "parcial_dos",
+    "parcial_uno",
+    "materia_clave",
+    "alumno_matricula",
+]
+
+[[case]]
+id = "c0196"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT * FROM MA"
+cursor = 16
+expect = [
+    "materias",
+]
+
+[[case]]
+id = "c0197"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos z JOIN ma"
+cursor = 31
+expect = [
+    "materias",
+]
+
+[[case]]
+id = "c0198"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "INSERT INTO ma"
+cursor = 14
+expect = [
+    "materias",
+]
+
+[[case]]
+id = "c0199"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "TRUNCATE TABLE ma"
+cursor = 17
+expect = [
+    "materias",
+]
+
+[[case]]
+id = "c0200"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT alu FROM calificaciones"
+cursor = 10
+expect = [
+    "alumno_matricula",
+]
+
+[[case]]
+id = "c0201"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT * FROM calificaciones WHERE MATE"
+cursor = 39
+expect = [
+    "materia_clave",
+]
+
+[[case]]
+id = "c0202"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT z.parcial_u FROM calificaciones z"
+cursor = 18
+expect = [
+    "parcial_uno",
+]
+
+[[case]]
+id = "c0203"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM calificaciones AS x ORDER BY x.Parcial_d"
+cursor = 54
+expect = [
+    "parcial_dos",
+]
+
+[[case]]
+id = "c0204"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT 1 FROM calificaciones GROUP BY fina"
+cursor = 42
+expect = [
+    "final",
+]
+
+[[case]]
+id = "c0205"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT  FROM calificaciones"
+cursor = 7
+expect = [
+    "final",
+    "parcial_dos",
+    "parcial_uno",
+    "materia_clave",
+    "alumno_matricula",
+]
+
+[[case]]
+id = "c0206"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT calificaciones. FROM calificaciones"
+cursor = 22
+expect = [
+    "final",
+    "parcial_dos",
+    "parcial_uno",
+    "materia_clave",
+    "alumno_matricula",
+]
+
+[[case]]
+id = "c0207"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT  FROM calificaciones, grupos"
+cursor = 7
+expect = [
+    "id",
+    "aula",
+    "final",
+    "horario",
+    "parcial_dos",
+]
+
+[[case]]
+id = "c0208"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT * FROM calificaciones a JOIN grupos AS b ON a.alumno_matricula = b.mate"
+cursor = 78
+expect = [
+    "materia_clave",
+]
+
+[[case]]
+id = "c0209"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT * FROM calificaciones a, grupos b WHERE b.mate"
+cursor = 53
+expect = [
+    "materia_clave",
+]
+
+[[case]]
+id = "c0210"
+group = "inequivoco"
+mode = "ordered"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT * FROM calificaciones a JOIN grupos b ON a.id = b."
+cursor = 57
+expect = [
+    "id",
+    "aula",
+    "horario",
+    "profesor_id",
+    "materia_clave",
+]
+
+[[case]]
+id = "c0211"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM CA"
+cursor = 16
+expect = [
+    "calificaciones",
+]
+
+[[case]]
+id = "c0212"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM alumnos z JOIN ca"
+cursor = 31
+expect = [
+    "calificaciones",
+]
+
+[[case]]
+id = "c0213"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "INSERT INTO ca"
+cursor = 14
+expect = [
+    "calificaciones",
+]
+
+[[case]]
+id = "c0214"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "TRUNCATE TABLE ca"
+cursor = 17
+expect = [
+    "calificaciones",
+]
+
+[[case]]
+id = "c0215"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM grupos WHERE mate"
+cursor = 31
+expect = [
+    "materia_clave",
+]
+
+[[case]]
+id = "c0216"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT z.PROF FROM grupos z"
+cursor = 13
+expect = [
+    "profesor_id",
+]
+
+[[case]]
+id = "c0217"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT * FROM grupos AS x ORDER BY x.AUL"
+cursor = 40
+expect = [
+    "aula",
+]
+
+[[case]]
+id = "c0218"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT 1 FROM grupos GROUP BY Hor"
+cursor = 33
+expect = [
+    "horario",
+]
+
+[[case]]
+id = "c0219"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT  FROM grupos"
+cursor = 7
+expect = [
+    "id",
+    "aula",
+    "horario",
+    "profesor_id",
+    "materia_clave",
+]
+
+[[case]]
+id = "c0220"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT grupos. FROM grupos"
+cursor = 14
+expect = [
+    "id",
+    "aula",
+    "horario",
+    "profesor_id",
+    "materia_clave",
+]
+
+[[case]]
+id = "c0221"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT  FROM grupos, alumnos"
+cursor = 7
+expect = [
+    "id",
+    "aula",
+    "horario",
+    "ingreso",
+    "matricula",
+]
+
+[[case]]
+id = "c0222"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM grupos a JOIN alumnos AS b ON a.id = b.Matr"
+cursor = 57
+expect = [
+    "matricula",
+]
+
+[[case]]
+id = "c0223"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM grupos a, alumnos b WHERE b.matr"
+cursor = 46
+expect = [
+    "matricula",
+]
+
+[[case]]
+id = "c0224"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM grupos a JOIN alumnos AS b ON a.id = b.apellido_p"
+cursor = 63
+expect = [
+    "apellido_paterno",
+]
+
+[[case]]
+id = "c0225"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM grupos a, alumnos b WHERE b.apellido_p"
+cursor = 52
+expect = [
+    "apellido_paterno",
+]
+
+[[case]]
+id = "c0226"
+group = "inequivoco"
+mode = "ordered"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM grupos a JOIN alumnos b ON a.id = b."
+cursor = 50
+expect = [
+    "ingreso",
+    "matricula",
+    "carrera_id",
+    "apellido_materno",
+    "apellido_paterno",
+]
+
+[[case]]
+id = "c0227"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM Gr"
+cursor = 16
+expect = [
+    "grupos",
+]
+
+[[case]]
+id = "c0228"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos z JOIN gr"
+cursor = 31
+expect = [
+    "grupos",
+]
+
+[[case]]
+id = "c0229"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "INSERT INTO gr"
+cursor = 14
+expect = [
+    "grupos",
+]
+
+[[case]]
+id = "c0230"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "TRUNCATE TABLE gr"
+cursor = 17
+expect = [
+    "grupos",
+]
+
+[[case]]
+id = "c0231"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "USE e"
+cursor = 5
+expect = [
+    "escuela",
+]
+
+[[case]]
+id = "c0232"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM e"
+cursor = 15
+expect = [
+    "escuela",
+]
+
+[[case]]
+id = "c0233"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM escuela.al"
+cursor = 24
+expect = [
+    "alumnos",
+]
+
+[[case]]
+id = "c0234"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM escuela.alumnos t WHERE t.ing"
+cursor = 43
+expect = [
+    "ingreso",
+]
+
+[[case]]
+id = "c0235"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM escuela.ma"
+cursor = 24
+expect = [
+    "materias",
+]
+
+[[case]]
+id = "c0236"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM escuela.materias t WHERE t.seme"
+cursor = 45
+expect = [
+    "semestre",
+]
+
+[[case]]
+id = "c0237"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM escuela.ca"
+cursor = 24
+expect = [
+    "calificaciones",
+]
+
+[[case]]
+id = "c0238"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM escuela.calificaciones t WHERE t.fina"
+cursor = 51
+expect = [
+    "final",
+]
+
+[[case]]
+id = "c0239"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM escuela.gr"
+cursor = 24
+expect = [
+    "grupos",
+]
+
+[[case]]
+id = "c0240"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM escuela.grupos t WHERE t.hor"
+cursor = 42
+expect = [
+    "horario",
+]
+
+[[case]]
+id = "c0241"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "USE ad"
+cursor = 6
+expect = [
+    "admin",
+]
+
+[[case]]
+id = "c0242"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM ad"
+cursor = 16
+expect = [
+    "admin",
+]
+
+[[case]]
+id = "c0243"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM admin.pr"
+cursor = 22
+expect = [
+    "profesores",
+]
+
+[[case]]
+id = "c0244"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM admin.profesores t WHERE t.grad"
+cursor = 45
+expect = [
+    "grado_academico",
+]
+
+[[case]]
+id = "c0245"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM admin.au"
+cursor = 22
+expect = [
+    "aulas",
+]
+
+[[case]]
+id = "c0246"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM admin.aulas t WHERE t.cap"
+cursor = 39
+expect = [
+    "capacidad",
+]
+
+[[case]]
+id = "c0247"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT fec FROM ordenes"
+cursor = 10
+expect = [
+    "`Fecha Alta`",
+]
+
+[[case]]
+id = "c0248"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT `fec FROM ordenes"
+cursor = 11
+expect = [
+    "`Fecha Alta`",
+]
+
+[[case]]
+id = "c0249"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT ord FROM ordenes"
+cursor = 10
+expect = [
+    "`order`",
+]
+
+[[case]]
+id = "c0250"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT `ord FROM ordenes"
+cursor = 11
+expect = [
+    "`order`",
+]
+
+[[case]]
+id = "c0251"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT tot FROM ordenes"
+cursor = 10
+expect = [
+    "`Total Neto`",
+]
+
+[[case]]
+id = "c0252"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT `tot FROM ordenes"
+cursor = 11
+expect = [
+    "`Total Neto`",
+]
+
+[[case]]
+id = "c0253"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT añ FROM ordenes"
+cursor = 9
+expect = [
+    "año",
+]
+
+[[case]]
+id = "c0254"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT `añ FROM ordenes"
+cursor = 10
+expect = [
+    "`año`",
+]
+
+[[case]]
+id = "c0255"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT gru FROM ordenes"
+cursor = 10
+expect = [
+    "grupo",
+]
+
+[[case]]
+id = "c0256"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT `gru FROM ordenes"
+cursor = 11
+expect = [
+    "`grupo`",
+]
+
+[[case]]
+id = "c0257"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT * FROM `Ó"
+cursor = 16
+expect = [
+    "`Órdenes Venta`",
+]
+
+[[case]]
+id = "c0258"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT * FROM mixto.ór"
+cursor = 22
+expect = [
+    "`Órdenes Venta`",
+]
+
+[[case]]
+id = "c0259"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT * FROM dat"
+cursor = 17
+expect = [
+    "`Datos Raros`",
+]
+
+[[case]]
+id = "c0260"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT u.nom FROM usuarios u"
+cursor = 12
+expect = [
+    "`Nombre Completo`",
+]
+
+[[case]]
+id = "c0261"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT u.ro FROM usuarios u"
+cursor = 11
+expect = [
+    "rol",
+]
+
+[[case]]
+id = "c0262"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT u.us FROM usuarios u"
+cursor = 11
+expect = [
+    "User",
+]
+
+[[case]]
+id = "c0263"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT u.ke FROM usuarios u"
+cursor = 11
+expect = [
+    "`key`",
+]
+
+[[case]]
+id = "c0264"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "mixto"
+text = "SELECT cols.sel FROM mixto.`Órdenes Venta` cols"
+cursor = 15
+expect = [
+    "`select`",
+]
+
+[[case]]
+id = "c0265"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT fec FROM ordenes"
+cursor = 10
+expect = [
+    "`Fecha Alta`",
+]
+
+[[case]]
+id = "c0266"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT `fec FROM ordenes"
+cursor = 11
+expect = [
+    "`Fecha Alta`",
+]
+
+[[case]]
+id = "c0267"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT ord FROM ordenes"
+cursor = 10
+expect = [
+    "`order`",
+]
+
+[[case]]
+id = "c0268"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT `ord FROM ordenes"
+cursor = 11
+expect = [
+    "`order`",
+]
+
+[[case]]
+id = "c0269"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT tot FROM ordenes"
+cursor = 10
+expect = [
+    "`Total Neto`",
+]
+
+[[case]]
+id = "c0270"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT `tot FROM ordenes"
+cursor = 11
+expect = [
+    "`Total Neto`",
+]
+
+[[case]]
+id = "c0271"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT añ FROM ordenes"
+cursor = 9
+expect = [
+    "año",
+]
+
+[[case]]
+id = "c0272"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT `añ FROM ordenes"
+cursor = 10
+expect = [
+    "`año`",
+]
+
+[[case]]
+id = "c0273"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT gru FROM ordenes"
+cursor = 10
+expect = [
+    "grupo",
+]
+
+[[case]]
+id = "c0274"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT `gru FROM ordenes"
+cursor = 11
+expect = [
+    "`grupo`",
+]
+
+[[case]]
+id = "c0275"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT * FROM `Ó"
+cursor = 16
+expect = [
+    "`Órdenes Venta`",
+]
+
+[[case]]
+id = "c0276"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT * FROM mixto.ór"
+cursor = 22
+expect = [
+    "`Órdenes Venta`",
+]
+
+[[case]]
+id = "c0277"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT * FROM dat"
+cursor = 17
+expect = [
+    "`Datos Raros`",
+]
+
+[[case]]
+id = "c0278"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT u.nom FROM usuarios u"
+cursor = 12
+expect = [
+    "`Nombre Completo`",
+]
+
+[[case]]
+id = "c0279"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT u.ro FROM usuarios u"
+cursor = 11
+expect = [
+    "rol",
+]
+
+[[case]]
+id = "c0280"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT u.us FROM usuarios u"
+cursor = 11
+expect = [
+    "User",
+]
+
+[[case]]
+id = "c0281"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT u.ke FROM usuarios u"
+cursor = 11
+expect = [
+    "`key`",
+]
+
+[[case]]
+id = "c0282"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "mixto"
+text = "SELECT cols.sel FROM mixto.`Órdenes Venta` cols"
+cursor = 15
+expect = [
+    "`select`",
+]
+
+[[case]]
+id = "c0283"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT fec FROM ordenes"
+cursor = 10
+expect = [
+    "\"Fecha Alta\"",
+]
+
+[[case]]
+id = "c0284"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT \"fec FROM ordenes"
+cursor = 11
+expect = [
+    "\"Fecha Alta\"",
+]
+
+[[case]]
+id = "c0285"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT ord FROM ordenes"
+cursor = 10
+expect = [
+    "\"order\"",
+]
+
+[[case]]
+id = "c0286"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT \"ord FROM ordenes"
+cursor = 11
+expect = [
+    "\"order\"",
+]
+
+[[case]]
+id = "c0287"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT tot FROM ordenes"
+cursor = 10
+expect = [
+    "\"Total Neto\"",
+]
+
+[[case]]
+id = "c0288"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT \"tot FROM ordenes"
+cursor = 11
+expect = [
+    "\"Total Neto\"",
+]
+
+[[case]]
+id = "c0289"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT añ FROM ordenes"
+cursor = 9
+expect = [
+    "año",
+]
+
+[[case]]
+id = "c0290"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT \"añ FROM ordenes"
+cursor = 10
+expect = [
+    "\"año\"",
+]
+
+[[case]]
+id = "c0291"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT gru FROM ordenes"
+cursor = 10
+expect = [
+    "grupo",
+]
+
+[[case]]
+id = "c0292"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT \"gru FROM ordenes"
+cursor = 11
+expect = [
+    "\"grupo\"",
+]
+
+[[case]]
+id = "c0293"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT * FROM \"Ó"
+cursor = 16
+expect = [
+    "\"Órdenes Venta\"",
+]
+
+[[case]]
+id = "c0294"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT * FROM mixto.ór"
+cursor = 22
+expect = [
+    "\"Órdenes Venta\"",
+]
+
+[[case]]
+id = "c0295"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT * FROM dat"
+cursor = 17
+expect = [
+    "\"Datos Raros\"",
+]
+
+[[case]]
+id = "c0296"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT u.nom FROM usuarios u"
+cursor = 12
+expect = [
+    "\"Nombre Completo\"",
+]
+
+[[case]]
+id = "c0297"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT u.ro FROM usuarios u"
+cursor = 11
+expect = [
+    "rol",
+]
+
+[[case]]
+id = "c0298"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT u.us FROM usuarios u"
+cursor = 11
+expect = [
+    "\"User\"",
+]
+
+[[case]]
+id = "c0299"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT u.ke FROM usuarios u"
+cursor = 11
+expect = [
+    "key",
+]
+
+[[case]]
+id = "c0300"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "mixto"
+text = "SELECT cols.sel FROM mixto.\"Órdenes Venta\" cols"
+cursor = 15
+expect = [
+    "\"select\"",
+]
+
+[[case]]
+id = "c0301"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes WHERE nombre = ''"
+cursor = 39
+expect = []
+
+[[case]]
+id = "c0302"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados WHERE nombre = '"
+cursor = 40
+expect = []
+
+[[case]]
+id = "c0303"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos -- ; DROP"
+cursor = 31
+expect = []
+
+[[case]]
+id = "c0304"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes /* ` FROM x"
+cursor = 34
+expect = []
+
+[[case]]
+id = "c0305"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados /* SELECT a b c */ WHERE 1"
+cursor = 39
+expect = []
+
+[[case]]
+id = "c0306"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "INSERT INTO alumnos VALUES ('a', '(')"
+cursor = 35
+expect = []
+
+[[case]]
+id = "c0307"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes # FROM x"
+cursor = 31
+expect = []
+
+[[case]]
+id = "c0308"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados WHERE nombre = '` a b c '"
+cursor = 48
+expect = []
+
+[[case]]
+id = "c0309"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos WHERE nombre = '*/"
+cursor = 40
+expect = []
+
+[[case]]
+id = "c0310"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes -- \" a b c"
+cursor = 33
+expect = []
+
+[[case]]
+id = "c0311"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados /* "
+cursor = 27
+expect = []
+
+[[case]]
+id = "c0312"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos /*  */ WHERE 1"
+cursor = 25
+expect = []
+
+[[case]]
+id = "c0313"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "INSERT INTO clientes VALUES ('a', 'ñandú `')"
+cursor = 42
+expect = []
+
+[[case]]
+id = "c0314"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados # ñandú */"
+cursor = 34
+expect = []
+
+[[case]]
+id = "c0315"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos WHERE nombre = ''"
+cursor = 38
+expect = []
+
+[[case]]
+id = "c0316"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes WHERE nombre = '("
+cursor = 40
+expect = []
+
+[[case]]
+id = "c0317"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados -- SELECT ; DROP"
+cursor = 40
+expect = []
+
+[[case]]
+id = "c0318"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos /* "
+cursor = 25
+expect = []
+
+[[case]]
+id = "c0319"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes /* ñandú ( ; DROP */ WHERE 1"
+cursor = 40
+expect = []
+
+[[case]]
+id = "c0320"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "INSERT INTO empleados VALUES ('a', ') \"')"
+cursor = 39
+expect = []
+
+[[case]]
+id = "c0321"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT $tag$  $tag$ FROM alumnos"
+cursor = 13
+expect = []
+
+[[case]]
+id = "c0322"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes WHERE nombre = 'FROM x -- */'"
+cursor = 51
+expect = []
+
+[[case]]
+id = "c0323"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados WHERE nombre = '"
+cursor = 40
+expect = []
+
+[[case]]
+id = "c0324"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos -- /* \""
+cursor = 29
+expect = []
+
+[[case]]
+id = "c0325"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes /* \" ` /*"
+cursor = 32
+expect = []
+
+[[case]]
+id = "c0326"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados /* ` ( -- */ WHERE 1"
+cursor = 33
+expect = []
+
+[[case]]
+id = "c0327"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "INSERT INTO alumnos VALUES ('a', 'a b c (')"
+cursor = 41
+expect = []
+
+[[case]]
+id = "c0328"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes # ñandú \""
+cursor = 32
+expect = []
+
+[[case]]
+id = "c0329"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados WHERE nombre = 'a b c ; DROP'"
+cursor = 52
+expect = []
+
+[[case]]
+id = "c0330"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos WHERE nombre = '-- /* "
+cursor = 44
+expect = []
+
+[[case]]
+id = "c0331"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes -- "
+cursor = 26
+expect = []
+
+[[case]]
+id = "c0332"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados /* /* )"
+cursor = 31
+expect = []
+
+[[case]]
+id = "c0333"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos /*  */ WHERE 1"
+cursor = 25
+expect = []
+
+[[case]]
+id = "c0334"
+group = "inequivoco"
+mode = "empty"
+engine = "mysql"
+catalog = "tienda"
+text = "INSERT INTO clientes VALUES ('a', '` )')"
+cursor = 38
+expect = []
+
+[[case]]
+id = "c0335"
+group = "inequivoco"
+mode = "empty"
+engine = "mariadb"
+catalog = "erp"
+text = "SELECT * FROM empleados # /*"
+cursor = 28
+expect = []
+
+[[case]]
+id = "c0336"
+group = "inequivoco"
+mode = "empty"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos WHERE nombre = '` '"
+cursor = 40
+expect = []
+
+[[case]]
+id = "c0337"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "sel"
+cursor = 3
+expect = [
+    "SELECT",
+]
+
+[[case]]
+id = "c0338"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT 1; SEL"
+cursor = 13
+expect = [
+    "SELECT",
+]
+
+[[case]]
+id = "c0339"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "ins"
+cursor = 3
+expect = [
+    "INSERT INTO",
+]
+
+[[case]]
+id = "c0340"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT 1; INS"
+cursor = 13
+expect = [
+    "INSERT INTO",
+]
+
+[[case]]
+id = "c0341"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "upd"
+cursor = 3
+expect = [
+    "UPDATE",
+]
+
+[[case]]
+id = "c0342"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT 1; UPD"
+cursor = 13
+expect = [
+    "UPDATE",
+]
+
+[[case]]
+id = "c0343"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "del"
+cursor = 3
+expect = [
+    "DELETE FROM",
+]
+
+[[case]]
+id = "c0344"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT 1; DEL"
+cursor = 13
+expect = [
+    "DELETE FROM",
+]
+
+[[case]]
+id = "c0345"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "exp"
+cursor = 3
+expect = [
+    "EXPLAIN",
+]
+
+[[case]]
+id = "c0346"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT 1; EXP"
+cursor = 13
+expect = [
+    "EXPLAIN",
+]
+
+[[case]]
+id = "c0347"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "sho"
+cursor = 3
+expect = [
+    "SHOW",
+]
+
+[[case]]
+id = "c0348"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT 1; SHO"
+cursor = 13
+expect = [
+    "SHOW",
+]
+
+[[case]]
+id = "c0349"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "descr"
+cursor = 5
+expect = [
+    "DESCRIBE",
+]
+
+[[case]]
+id = "c0350"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT 1; DESCR"
+cursor = 15
+expect = [
+    "DESCRIBE",
+]
+
+[[case]]
+id = "c0351"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "tru"
+cursor = 3
+expect = [
+    "TRUNCATE TABLE",
+]
+
+[[case]]
+id = "c0352"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT 1; TRU"
+cursor = 13
+expect = [
+    "TRUNCATE TABLE",
+]
+
+[[case]]
+id = "c0353"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "alt"
+cursor = 3
+expect = [
+    "ALTER TABLE",
+]
+
+[[case]]
+id = "c0354"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT 1; ALT"
+cursor = 13
+expect = [
+    "ALTER TABLE",
+]
+
+[[case]]
+id = "c0355"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "dro"
+cursor = 3
+expect = [
+    "DROP TABLE",
+]
+
+[[case]]
+id = "c0356"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT 1; DRO"
+cursor = 13
+expect = [
+    "DROP TABLE",
+]
+
+[[case]]
+id = "c0357"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "cre"
+cursor = 3
+expect = [
+    "CREATE TABLE",
+]
+
+[[case]]
+id = "c0358"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT 1; CRE"
+cursor = 13
+expect = [
+    "CREATE TABLE",
+]
+
+[[case]]
+id = "c0359"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "beg"
+cursor = 3
+expect = [
+    "BEGIN",
+]
+
+[[case]]
+id = "c0360"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT 1; BEG"
+cursor = 13
+expect = [
+    "BEGIN",
+]
+
+[[case]]
+id = "c0361"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "comm"
+cursor = 4
+expect = [
+    "COMMIT",
+]
+
+[[case]]
+id = "c0362"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT 1; COMM"
+cursor = 14
+expect = [
+    "COMMIT",
+]
+
+[[case]]
+id = "c0363"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "roll"
+cursor = 4
+expect = [
+    "ROLLBACK",
+]
+
+[[case]]
+id = "c0364"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT 1; ROLL"
+cursor = 14
+expect = [
+    "ROLLBACK",
+]
+
+[[case]]
+id = "c0365"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes WH"
+cursor = 25
+expect = [
+    "WHERE",
+]
+
+[[case]]
+id = "c0366"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes WH"
+cursor = 25
+expect = [
+    "WHERE",
+]
+
+[[case]]
+id = "c0367"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes c LEF"
+cursor = 28
+expect = [
+    "LEFT JOIN",
+]
+
+[[case]]
+id = "c0368"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes c LEF"
+cursor = 28
+expect = [
+    "LEFT JOIN",
+]
+
+[[case]]
+id = "c0369"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes GRO"
+cursor = 26
+expect = [
+    "GROUP BY",
+]
+
+[[case]]
+id = "c0370"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes GRO"
+cursor = 26
+expect = [
+    "GROUP BY",
+]
+
+[[case]]
+id = "c0371"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes ORD"
+cursor = 26
+expect = [
+    "ORDER BY",
+]
+
+[[case]]
+id = "c0372"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes ORD"
+cursor = 26
+expect = [
+    "ORDER BY",
+]
+
+[[case]]
+id = "c0373"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes LIM"
+cursor = 26
+expect = [
+    "LIMIT",
+]
+
+[[case]]
+id = "c0374"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes LIM"
+cursor = 26
+expect = [
+    "LIMIT",
+]
+
+[[case]]
+id = "c0375"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes ORDER BY id DE"
+cursor = 37
+expect = [
+    "DESC",
+]
+
+[[case]]
+id = "c0376"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes ORDER BY id DE"
+cursor = 37
+expect = [
+    "DESC",
+]
+
+[[case]]
+id = "c0377"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes WHERE id = 1 AN"
+cursor = 38
+expect = [
+    "AND",
+]
+
+[[case]]
+id = "c0378"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes WHERE id = 1 AN"
+cursor = 38
+expect = [
+    "AND",
+]
+
+[[case]]
+id = "c0379"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes WHERE id = 1 OR"
+cursor = 38
+expect = [
+    "OR",
+]
+
+[[case]]
+id = "c0380"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes WHERE id = 1 OR"
+cursor = 38
+expect = [
+    "OR",
+]
+
+[[case]]
+id = "c0381"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT id FR"
+cursor = 12
+expect = [
+    "FROM",
+]
+
+[[case]]
+id = "c0382"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT id FR"
+cursor = 12
+expect = [
+    "FROM",
+]
+
+[[case]]
+id = "c0383"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "UPDATE clientes SE"
+cursor = 18
+expect = [
+    "SET",
+]
+
+[[case]]
+id = "c0384"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "UPDATE clientes SE"
+cursor = 18
+expect = [
+    "SET",
+]
+
+[[case]]
+id = "c0385"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "INSERT INTO clientes VAL"
+cursor = 24
+expect = [
+    "VALUES",
+]
+
+[[case]]
+id = "c0386"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "INSERT INTO clientes VAL"
+cursor = 24
+expect = [
+    "VALUES",
+]
+
+[[case]]
+id = "c0387"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes HAV"
+cursor = 26
+expect = [
+    "HAVING",
+]
+
+[[case]]
+id = "c0388"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes HAV"
+cursor = 26
+expect = [
+    "HAVING",
+]
+
+[[case]]
+id = "c0389"
+group = "inequivoco"
+mode = "top1"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM clientes c INN"
+cursor = 28
+expect = [
+    "INNER JOIN",
+]
+
+[[case]]
+id = "c0390"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes c INN"
+cursor = 28
+expect = [
+    "INNER JOIN",
+]
+
+[[case]]
+id = "c0391"
+group = "inequivoco"
+mode = "top1"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM clientes c CRO"
+cursor = 28
+expect = [
+    "CROSS JOIN",
+]
+
+[[case]]
+id = "c0392"
+group = "inequivoco"
+mode = "top1"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes c CRO"
+cursor = 28
+expect = [
+    "CROSS JOIN",
+]

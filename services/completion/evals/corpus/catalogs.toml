@@ -1,0 +1,184 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Catálogos de metadatos del corpus de completion.
+[catalog.tienda]
+default = "tienda"
+
+[catalog.tienda.db.tienda]
+clientes = [
+    "id",
+    "razon_social",
+    "rfc",
+    "email",
+    "fecha_alta",
+    "estatus",
+]
+pedidos = [
+    "id",
+    "cliente_id",
+    "total",
+    "fecha_pedido",
+    "estatus",
+]
+pedido_items = [
+    "id",
+    "pedido_id",
+    "producto_id",
+    "cantidad",
+    "precio",
+]
+productos = [
+    "id",
+    "nombre",
+    "sku",
+    "precio",
+    "existencia",
+]
+
+[catalog.tienda.db.rh]
+empleados = [
+    "id",
+    "nombre",
+    "puesto",
+    "salario",
+]
+vacaciones = [
+    "id",
+    "dias",
+]
+
+[catalog.tienda.db.reportes]
+
+[catalog.erp]
+default = "erp"
+
+[catalog.erp.db.erp]
+empleados = [
+    "id",
+    "nombre_completo",
+    "fecha_ingreso",
+    "salario_base",
+    "departamento_id",
+]
+departamentos = [
+    "id",
+    "nombre",
+    "jefe_id",
+    "presupuesto_anual",
+]
+nominas = [
+    "id",
+    "empleado_id",
+    "periodo",
+    "monto_bruto",
+    "monto_neto",
+    "isr_retenido",
+]
+facturas = [
+    "id",
+    "folio_fiscal",
+    "proveedor_id",
+    "importe_total",
+    "moneda",
+    "vencimiento",
+]
+proveedores = [
+    "id",
+    "razon_social",
+    "rfc",
+    "contacto_nombre",
+    "telefono_oficina",
+]
+
+[catalog.erp.db.almacen]
+inventario = [
+    "sku",
+    "descripcion",
+    "existencia",
+    "costo_unitario",
+    "ubicacion",
+]
+movimientos = [
+    "id",
+    "sku",
+    "tipo_movimiento",
+    "cantidad",
+    "fecha_movimiento",
+]
+
+[catalog.erp.db.bi]
+
+[catalog.escuela]
+default = "escuela"
+
+[catalog.escuela.db.escuela]
+alumnos = [
+    "matricula",
+    "apellido_paterno",
+    "apellido_materno",
+    "carrera_id",
+    "ingreso",
+]
+materias = [
+    "clave",
+    "titulo",
+    "creditos",
+    "semestre",
+]
+calificaciones = [
+    "alumno_matricula",
+    "materia_clave",
+    "parcial_uno",
+    "parcial_dos",
+    "final",
+]
+grupos = [
+    "id",
+    "materia_clave",
+    "profesor_id",
+    "aula",
+    "horario",
+]
+
+[catalog.escuela.db.admin]
+profesores = [
+    "id",
+    "nombre",
+    "grado_academico",
+]
+aulas = [
+    "clave",
+    "capacidad",
+]
+
+[catalog.mixto]
+default = "mixto"
+
+[catalog.mixto.db.mixto]
+ordenes = [
+    "id",
+    "Fecha Alta",
+    "order",
+    "Total Neto",
+    "año",
+    "usuario_id",
+    "grupo",
+]
+"Órdenes Venta" = [
+    "id",
+    "monto",
+    "select",
+    "user",
+]
+usuarios = [
+    "id",
+    "User",
+    "Nombre Completo",
+    "rol",
+    "key",
+]
+
+[catalog.mixto.db."Datos Raros"]
+hechos = [
+    "id",
+    "valor",
+]

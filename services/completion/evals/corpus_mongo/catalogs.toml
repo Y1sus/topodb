@@ -1,0 +1,38 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Catálogos de metadatos del corpus de MongoDB.
+[catalog.tienda]
+default = "app"
+
+[catalog.tienda.db.app]
+users = [
+    "_id",
+    "name",
+    "email",
+    "age",
+    "e-mail",
+    "mi campo",
+]
+orders = [
+    "_id",
+    "total",
+    "user_id",
+]
+"audit.log" = [
+    "_id",
+    "ts",
+]
+mi-coleccion = [
+    "_id",
+]
+
+[catalog.tienda.db.otra]
+events = [
+    "_id",
+    "kind",
+    "at",
+]
+
+[catalog.vacio]
+default = "vacia"
+
+[catalog.vacio.db.vacia]

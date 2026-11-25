@@ -1,0 +1,577 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Casos ambiguos (esperado dentro del top-5).
+[[case]]
+id = "c0393"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "tienda"
+text = "UPDATE clientes SET r"
+cursor = 21
+expect = [
+    "razon_social",
+]
+
+[[case]]
+id = "c0394"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes t ORDER BY t.r"
+cursor = 37
+expect = [
+    "rfc",
+]
+
+[[case]]
+id = "c0395"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "UPDATE clientes SET e"
+cursor = 21
+expect = [
+    "email",
+]
+
+[[case]]
+id = "c0396"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM clientes WHERE e"
+cursor = 30
+expect = [
+    "estatus",
+]
+
+[[case]]
+id = "c0397"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "UPDATE pedido_items SET p"
+cursor = 25
+expect = [
+    "pedido_id",
+]
+
+[[case]]
+id = "c0398"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM pedido_items t ORDER BY t.p"
+cursor = 41
+expect = [
+    "producto_id",
+]
+
+[[case]]
+id = "c0399"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM pedido_items WHERE p"
+cursor = 34
+expect = [
+    "precio",
+]
+
+[[case]]
+id = "c0400"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "tienda"
+text = "SELECT * FROM p"
+cursor = 15
+expect = [
+    "pedidos",
+]
+
+[[case]]
+id = "c0401"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM p"
+cursor = 15
+expect = [
+    "pedido_items",
+]
+
+[[case]]
+id = "c0402"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "SELECT * FROM p"
+cursor = 15
+expect = [
+    "productos",
+]
+
+[[case]]
+id = "c0403"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM r"
+cursor = 15
+expect = [
+    "rh",
+]
+
+[[case]]
+id = "c0404"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "SELECT * FROM r"
+cursor = 15
+expect = [
+    "reportes",
+]
+
+[[case]]
+id = "c0405"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM nominas WHERE i"
+cursor = 29
+expect = [
+    "id",
+]
+
+[[case]]
+id = "c0406"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM nominas WHERE m"
+cursor = 29
+expect = [
+    "monto_bruto",
+]
+
+[[case]]
+id = "c0407"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM nominas t ORDER BY t.m"
+cursor = 36
+expect = [
+    "monto_neto",
+]
+
+[[case]]
+id = "c0408"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "erp"
+text = "UPDATE nominas SET i"
+cursor = 20
+expect = [
+    "isr_retenido",
+]
+
+[[case]]
+id = "c0409"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM facturas t ORDER BY t.i"
+cursor = 37
+expect = [
+    "id",
+]
+
+[[case]]
+id = "c0410"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM facturas t ORDER BY t.i"
+cursor = 37
+expect = [
+    "importe_total",
+]
+
+[[case]]
+id = "c0411"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "erp"
+text = "SELECT * FROM proveedores t ORDER BY t.r"
+cursor = 40
+expect = [
+    "razon_social",
+]
+
+[[case]]
+id = "c0412"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "erp"
+text = "UPDATE proveedores SET r"
+cursor = 24
+expect = [
+    "rfc",
+]
+
+[[case]]
+id = "c0413"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM e"
+cursor = 15
+expect = [
+    "empleados",
+]
+
+[[case]]
+id = "c0414"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "erp"
+text = "SELECT * FROM e"
+cursor = 15
+expect = [
+    "erp",
+]
+
+[[case]]
+id = "c0415"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM alumnos WHERE a"
+cursor = 29
+expect = [
+    "apellido_paterno",
+]
+
+[[case]]
+id = "c0416"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM alumnos t ORDER BY t.a"
+cursor = 36
+expect = [
+    "apellido_materno",
+]
+
+[[case]]
+id = "c0417"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM materias t ORDER BY t.c"
+cursor = 37
+expect = [
+    "clave",
+]
+
+[[case]]
+id = "c0418"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "escuela"
+text = "SELECT * FROM materias WHERE c"
+cursor = 30
+expect = [
+    "creditos",
+]
+
+[[case]]
+id = "c0419"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM calificaciones WHERE p"
+cursor = 36
+expect = [
+    "parcial_uno",
+]
+
+[[case]]
+id = "c0420"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "escuela"
+text = "UPDATE calificaciones SET p"
+cursor = 27
+expect = [
+    "parcial_dos",
+]
+
+[[case]]
+id = "c0421"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "escuela"
+text = "SELECT * FROM a"
+cursor = 15
+expect = [
+    "alumnos",
+]
+
+[[case]]
+id = "c0422"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "escuela"
+text = "SELECT * FROM a"
+cursor = 15
+expect = [
+    "admin",
+]
+
+[[case]]
+id = "c0423"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "s"
+cursor = 1
+expect = [
+    "SELECT",
+]
+
+[[case]]
+id = "c0424"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "i"
+cursor = 1
+expect = [
+    "INSERT INTO",
+]
+
+[[case]]
+id = "c0425"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "u"
+cursor = 1
+expect = [
+    "UPDATE",
+]
+
+[[case]]
+id = "c0426"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "d"
+cursor = 1
+expect = [
+    "DELETE FROM",
+]
+
+[[case]]
+id = "c0427"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "e"
+cursor = 1
+expect = [
+    "EXPLAIN",
+]
+
+[[case]]
+id = "c0428"
+group = "ambiguo"
+mode = "top5"
+engine = "mysql"
+catalog = "tienda"
+text = "w"
+cursor = 1
+expect = [
+    "WITH",
+]
+
+[[case]]
+id = "c0429"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "tienda"
+text = "s"
+cursor = 1
+expect = [
+    "SELECT",
+]
+
+[[case]]
+id = "c0430"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "tienda"
+text = "i"
+cursor = 1
+expect = [
+    "INSERT INTO",
+]
+
+[[case]]
+id = "c0431"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "tienda"
+text = "u"
+cursor = 1
+expect = [
+    "UPDATE",
+]
+
+[[case]]
+id = "c0432"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "tienda"
+text = "d"
+cursor = 1
+expect = [
+    "DELETE FROM",
+]
+
+[[case]]
+id = "c0433"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "tienda"
+text = "e"
+cursor = 1
+expect = [
+    "EXPLAIN",
+]
+
+[[case]]
+id = "c0434"
+group = "ambiguo"
+mode = "top5"
+engine = "mariadb"
+catalog = "tienda"
+text = "w"
+cursor = 1
+expect = [
+    "WITH",
+]
+
+[[case]]
+id = "c0435"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "s"
+cursor = 1
+expect = [
+    "SELECT",
+]
+
+[[case]]
+id = "c0436"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "i"
+cursor = 1
+expect = [
+    "INSERT INTO",
+]
+
+[[case]]
+id = "c0437"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "u"
+cursor = 1
+expect = [
+    "UPDATE",
+]
+
+[[case]]
+id = "c0438"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "d"
+cursor = 1
+expect = [
+    "DELETE FROM",
+]
+
+[[case]]
+id = "c0439"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "e"
+cursor = 1
+expect = [
+    "EXPLAIN",
+]
+
+[[case]]
+id = "c0440"
+group = "ambiguo"
+mode = "top5"
+engine = "postgresql"
+catalog = "tienda"
+text = "w"
+cursor = 1
+expect = [
+    "WITH",
+]
