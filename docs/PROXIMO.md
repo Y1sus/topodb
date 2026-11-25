@@ -1,0 +1,129 @@
+<!-- Autor: Jesús Montalvo | jmontalvo_m@outlook.com -->
+<!-- Plan de lo siguiente (tras 7.3): ctrl+enter, buscador del árbol, restauración de sesión, pestañas, ejecución visible, grid editable. -->
+# Próximo (plan, sin desarrollar)
+
+Orden propuesto tras cerrar 7.3. Cada paso lleva pruebas de puerta, evals y eval real de la tui con Docker.
+
+## P0. ctrl+enter (resuelto en Linux)
+Resuelto: kitty mandaba `\r`; con el `map` de `docs/terminal.md` funciona. Falta verificar en Mac. Notas del diagnóstico:
+- Dentro de tmux, `ctrl+enter` llega según lo que mande kitty. Probado en un tmux aislado con la misma config de Jesús (`extended-keys on`, formato `xterm`): si la terminal manda `CSI 27;5;13~` o `CSI 13;5u`, tdb lo lee como `ctrl+enter`; si manda `\r` llega `enter` y si manda `\n` llega `ctrl+j`.
+- Arreglo del lado de kitty, sin tocar tdb: en `~/.config/kitty/kitty.conf` añadir
+  `map ctrl+enter send_text all \x1b[27;5;13~` y `map shift+enter send_text all \x1b[27;2;13~`, y recargar con `ctrl+shift+f5`.
+- Para confirmar la causa: `./services/tui/run.sh --probe-keys`, pulsar `ctrl+enter` y anotar los bytes.
+- Según el resultado: si llega `\n`, añadir `ctrl+j` como alias de ejecutar (con prueba); documentarlo en `docs/terminal.md`.
+
+## P1. Buscador de tablas del árbol, estilo DataGrip
+- Ya existe un filtro básico en 7.3 (`/` o `ctrl+f` con el foco en el árbol). Mejora:
+  - Resaltar la coincidencia dentro del nombre (como el recuadro de DataGrip), insensible a mayúsculas y acentos.
+  - Expandir automáticamente los padres de cada coincidencia y ocultar el resto; contador «N de M».
+  - Buscar en todo lo ya cargado y, opcionalmente, cargar las tablas de la base activa para buscar en ellas (cola serializada).
+  - Flechas arriba y abajo recorren coincidencias mientras se escribe; Enter abre la tabla (datos); Esc limpia y restaura el estado de expansión previo.
+  - Mensaje claro cuando no hay coincidencias; modo subcadena y modo difuso.
+- Aceptación: la tabla `llx_user` aparece escribiendo `llx` o `lxus`, con el recuadro; Esc deja el árbol como estaba.
+
+## P2. Cómo se ejecuta (respuesta y mejora visible)
+- Hoy: con texto seleccionado, `ctrl+e`/`f5`/`ctrl+enter` ejecutan solo lo seleccionado (todas las sentencias que contenga). Sin selección ejecutan la sentencia que contiene el cursor; si el cursor está entre sentencias o tras el último `;`, la sentencia anterior más cercana. `f6` ejecuta todo el script.
+- Mejora: resaltar en el editor la sentencia que se va a ejecutar (fondo sutil de la paleta, como el rectángulo de DataGrip), indicador en la barra de estado «Ejecutará: líneas N-M» y la misma idea en la ayuda `f1`.
+- Cubrir con pruebas de propiedad: para scripts de 1..20 sentencias y cursores en todas las posiciones, la sentencia resaltada es la que `plan(CURSOR)` ejecutaría.
+
+**Estado P2: HECHO en el stage (2026-11-25).** Resalte con `session.statements` a 150 ms, «Ejecutará: líneas N-M» en la barra, propiedad resaltado = `plan(CURSOR)` con el parser real. Falta solo la mención en `f1` más allá de la nota de dos líneas ya añadida.
+
+### P2b. Indicador visual de ejecución en curso
+
+**Estado P2b: HECHO salvo lo marcado «pendiente» (2026-11-25).** Hecho: spinner y tiempo en vivo en la línea, ✓ ✗ ⊘ ⚠ 🛡 ● por sentencia con persistencia y borrado por huella, aviso del guard en tiempo de ejecución (⚠ mientras el modal, ⊘ al declinar, 🛡 sin enviar), barra de actividad con «N en curso» y estilo de aviso a los 3 s, spinner en pestañas (editor y datos), «Ejecutando… m:ss» y filas/velocidad de exportación en resultados, temporizador de 100 ms que solo refresca las líneas con spinner, iconos ASCII, contraste en los 4 temas. **Pendiente:** `warnings`/`affected_rows` reales (contrato v7; el gancho es `marks.attention_of`), saltar entre marcas con `]`/`[` o atajo propio, `ctrl+k` sobre la marca (hoy: tooltip al pasar el ratón), restaurar marcas con P3, destello en la pestaña al terminar si el usuario estaba en otra, botón Ejecutar que pasa a Detener, tiempos de `Tx`. **Eval real con Docker (lo corre otro):** ver el reporte de cierre (spinner visible con `SELECT SLEEP(5)` y ✓ con tiempo real, ✗ ante error del servidor, ⊘ con `esc`, `DELETE` sin `WHERE` en `strict` con confirmación antes de enviar, 🛡 sin tráfico, script de 8 sentencias).
+- Hoy solo sale un aviso «Ejecutando…» que desaparece. Hace falta algo permanente mientras dure la tarea (consulta, exportación, carga de datos de tabla, carga del árbol, conexión).
+- Barra de actividad en la barra de estado: spinner animado, qué se ejecuta (conexión, base, `SELECT …` abreviado), tiempo transcurrido en vivo (`0:07`) y la tecla para cancelar (`esc`). Si hay varias tareas, contador «2 en curso».
+- En la pestaña de la consola y en la pestaña de datos que ejecuta: spinner y color de ambiente pulsando; el botón Ejecutar pasa a Detener. La sentencia en curso queda resaltada en el editor (P2) con marca de «ejecutando».
+- Panel de resultados: «Ejecutando… 0:07» con spinner hasta que llegue la primera página; progreso de filas en exportaciones (`ExportProgress`: filas y velocidad).
+- **En la línea del editor, como DataGrip (pedido por Jesús con captura):**
+  - Mientras corre, la primera línea de la sentencia muestra en el margen (donde va el número de línea) un spinner animado, y al final de esa línea, atenuado, el tiempo transcurrido en vivo (`3 s`; menos de 1 s en ms, de 1 min en `1:07`). Toda la sentencia en ejecución queda resaltada con fondo sutil.
+  - Al terminar, el spinner pasa a una marca ✓ (éxito) o ✗ (error, en rojo) en el margen y el tiempo final queda atenuado al final de la línea (`415 ms`) hasta la siguiente ejecución o edición de esa sentencia. Cancelada: marca ⊘.
+  - Con varias sentencias en un script (`f6`), cada una muestra su estado en su línea: en cola (punto atenuado), ejecutando (spinner), terminada (✓ y tiempo).
+  - Técnica: `SqlEditor` (subclase de `TextArea`) sobrescribe `render_line` para sustituir el margen y añadir el texto virtual al final de la línea, sin cambiar la altura ni el ancho del contenido, y un temporizador de 100 ms refresca solo las líneas afectadas (no el editor entero). Si el texto se edita, las marcas de líneas desplazadas se corrigen por el rango de la sentencia (`Statement.start/end`) o se descartan.
+  - Aceptación: la prueba con `SELECT SLEEP(5)` ve el spinner y el contador avanzar en la línea correcta, la marca ✓ con tiempo al terminar, ✗ ante un error y ⊘ al cancelar con `esc`; con un script de 3 sentencias cada línea muestra su propio estado; clics y posiciones estables; contraste del tiempo atenuado en los 4 temas.
+- **Estado de cada sentencia en el margen (segunda captura de Jesús):** las marcas persisten en todas las sentencias ya ejecutadas del script, no solo en la última, como DataGrip (✓ con el tiempo al final de la línea). Estados:
+  - ✓ correcta (verde); ✗ falló (rojo, con el mensaje del servidor); ⚠ requiere atención (amarillo); ⊘ cancelada o confirmación declinada; 🛡 bloqueada por el guard (naranja, con la regla); ● en cola (atenuado); spinner mientras corre.
+  - **Aviso en tiempo de ejecución, antes de enviar (aclarado por Jesús):** no hay análisis mientras se escribe; es solo el guard en runtime. Al pulsar ejecutar, `plan()` clasifica la sentencia y, si exige confirmación (`UPDATE` o `DELETE` sin `WHERE`, `DROP`, `TRUNCATE`, DDL, `SELECT` sin `WHERE` ni `LIMIT` en estricta, o cualquier regla `confirm` o `confirm_typing_name` del ambiente), la sentencia queda marcada con ⚠ «esperando confirmación» en su línea y se abre la confirmación que ya existe (en producción, escribir el nombre exacto), con el motivo de la regla. Nada se envía al servidor hasta confirmar. Al aceptar pasa a spinner y luego a ✓ o ✗; si se declina, a ⊘; si el guard bloquea (`block` o `read_only`), a 🛡 con la regla y sin enviar nada. Es trabajo de la tui sobre lo que `plan()` ya devuelve (decisión y riesgos): no cambia el guard ni la sesión, y no necesita `session.statements()`.
+  - ⚠ «requiere atención» después de ejecutar se define así: el servidor devolvió advertencias (`warning_count` y `SHOW WARNINGS` en MySQL/MariaDB, `NOTICE`/`WARNING` en PostgreSQL), un `UPDATE`/`DELETE` afectó 0 filas, el resultado quedó truncado o parcial, o la conexión se perdió y se reconectó durante la ejecución.
+  - Pasar el cursor del ratón o `ctrl+k` sobre la marca muestra el detalle (mensaje, advertencias, filas afectadas, tiempo, conexión y base); `]`-`[` o atajo propio saltan a la siguiente o anterior sentencia con ✗ o ⚠; el panel «Mensajes» y el centro de notificaciones (P2c) guardan el mismo detalle.
+  - La marca se conserva mientras no cambie el texto de esa sentencia (se invalida por rango y huella del texto) y se borra al editarla; no sobrevive a cambiar de conexión o de base activa; opcionalmente se restaura con P3 sin tiempos viejos engañosos.
+  - Dependencia de contrato: `StatementReport` necesita `warnings` (tupla de textos acotada) y `affected_rows`; el driver debe llenarlos (MySQL/MariaDB `warning_count`, PostgreSQL notices del cursor, Mongo `writeConcernError`/`nModified`). Es un campo aditivo con migración de contrato (v7) y evals de driver y session.
+  - Colores e iconos con variables del tema (con alternativa ASCII `v x ! -` si no hay fuente adecuada) y contraste verificado en los 4 temas.
+  - Aceptación: un script de 8 sentencias con éxito, error, advertencia real de MySQL (`INSERT` con valor truncado), `UPDATE` de 0 filas, `DELETE` sin `WHERE` (⚠ al ejecutar, pide confirmación antes de enviar y con confirmación exacta queda ✓), bloqueo del guard (🛡 al ejecutar, sin enviar nada) y cancelación muestra el estado correcto en cada línea; las marcas sobreviven a ejecutar otra sentencia y desaparecen al editar la suya; eval real con Docker en los 3 motores y Mongo.
+- Tareas largas: tras 3 s el indicador cambia de estilo (aviso) y sugiere cancelar; al terminar, aviso de éxito o error con el tiempo total, y un destello breve en la pestaña si el usuario estaba en otra.
+- El indicador debe seguir vivo aunque el bucle esté ocupado (animación por temporizador de Textual, no bloqueante), nunca cambiar la altura de ningún widget (los clics dependen de posiciones estables) y respetar el tema Catppuccin.
+- Aceptación: una consulta de 10 s (`SELECT SLEEP(10)`) muestra spinner y contador desde el primer segundo hasta que termina o se cancela; la prueba real con Docker verifica que el indicador aparece, avanza y desaparece, que `esc` lo detiene, y que no queda ninguno tras un error o una conexión perdida.
+
+## P2c. Avisos más sutiles y centro de notificaciones
+**Estado P2c: parte barata HECHA (2026-11-25):** avisos rutinarios (`routine=True`) solo al registro y «Mensajes», máximo 3 visibles, fusión `×N` en 1 s, tiempos 2,5/6/10 s, errores sin fusionar ni perderse (`toasts.py`). **Pendiente:** aspecto sutil (sin borde grueso, barra de severidad, ancho 60, esquina), centro de notificaciones (pantalla, insignia, filtros, 200 últimas), `notifications` en `theme.toml` (`mode`, tiempos, posición, `toast`), contraste del aviso en los 4 temas.
+Medido: la tui emite 186 llamadas a `notify` (83 de advertencia o error, ~100 informativas). Al ejecutar varias cosas seguidas los avisos «Ejecutando…», «Ejecución completada…» y «N filas cargadas» se apilan sobre los resultados (Textual los muestra 5 s, con borde, sin límite de cantidad). El registro `notifications_log` ya existe (lo usan las pruebas).
+- **Tres niveles:**
+  - *Estado rutinario* (ejecutando, completada, N filas cargadas, pestaña cerrada, panel visible/oculto, conectando): sin aviso emergente. Va a la barra de actividad (P2b), a la pestaña «Mensajes» y al centro de notificaciones.
+  - *Información útil* (exportado a esta ruta, copiado, conectado, base cambiada): aviso sutil de una línea, 2,5 s.
+  - *Atención* (advertencia, error, bloqueo del guard, conexión perdida): aviso visible más tiempo (6 s advertencia, 10 s error) con el detalle, siempre registrado.
+- **Aspecto sutil:** sin borde grueso, fondo `surface0`, barra de color por severidad, una línea (texto largo se recorta; el completo queda en el centro), ancho máximo 60, máximo 3 visibles (el más antiguo se retira), sin tapar la tabla de resultados (esquina inferior derecha sobre la barra de estado o superior derecha, configurable), sin cambiar la altura de ningún widget.
+- **Fusión:** el mismo mensaje repetido en menos de 1 s se fusiona («200 filas cargadas ×3») en lugar de apilarse.
+- **Centro de notificaciones:** pantalla con la lista (hora, severidad, texto completo, conexión), filtros por severidad, copiar y limpiar; atajo propio (`f10` o `ctrl+shift+n`, sin conflictos) y comando de paleta. Insignia en la barra de estado con el número sin leer, en rojo si hay errores. Se conservan las últimas 200 (y se restauran con P3).
+- **Configuración:** `notifications` en `theme.toml`: `mode = "quiet" | "normal" | "verbose"` (quiet = solo atención; verbose = como hoy), tiempos, posición y `toast = false` para dejar solo el registro.
+- **Pruebas:** propiedad de 1..50 eventos rápidos: nunca más de 3 avisos visibles, todos quedan en el registro, los errores nunca se pierden ni se fusionan con otros; los eventos rutinarios no crean aviso en modo `normal`; fusión correcta; alturas estables; contraste del aviso en los 4 temas. Eval real con Docker: 20 consultas rápidas seguidas dejan ≤3 avisos visibles y el centro las contiene todas.
+- **Orden (decidido por Jesús):** se entrega todo junto en un mismo paso (niveles, aspecto sutil, fusión, centro, configuración). Dentro del paso, primero lo barato (política de niveles y tope de 3 visibles) y luego el centro. Depende de P2b: la barra de actividad sustituye a los «Ejecutando…», así que P2b y P2c van seguidos.
+
+## P3. Recordar el estado al cerrar y reabrir (sesión)
+Archivo de estado propio (`session.toml`, directorio de estado `~/.local/state/tdb`, 0600, escritura atómica, tolerante a corrupción y versionado). Guardado con retardo (2 s) ante cambios y al salir (también al cerrar la terminal).
+- **Árbol:** nodos expandidos, nodo seleccionado y filtro.
+- **Consolas:** las pestañas de editor con su texto, cursor, conexión, base elegida, pestaña activa y orden. Los textos pueden tener datos sensibles: archivo 0600, opción `restore = false` y modo «no recordar texto» en conexiones de producción.
+- **Pestañas de datos:** tabla, base o esquema, filtros WHERE/ORDER BY, página y tamaño. Al reabrir NO cargan datos: muestran el marcador «Cargar datos» y cargan con clic, Enter o la tecla de recarga, como en DataGrip.
+- **Diseño:** tamaños de los divisores, visibilidad del panel de datos y tema.
+- **Conexiones:** al reabrir aparecen marcadas «desconectada» con su contexto visible. No se conecta nada solo: se conecta al usar la consola (pide contraseña o usa el llavero). Opción para reconectar las abiertas al inicio, nunca producción sin preguntar.
+- Aceptación: cerrar con 3 consolas, 2 tablas y el árbol expandido, reabrir y encontrar lo mismo; archivo corrupto cae a estado limpio con aviso; ninguna prueba toca el HOME real.
+
+## P4. Pestañas más visibles (diseño)
+- Pestaña activa con fondo propio y subrayado del color del ambiente; inactivas legibles (no atenuadas hasta desaparecer), con insignia del ambiente, icono por tipo (consola o tabla) y motor, marca de «modificada», botón de cierre y desbordamiento con desplazamiento.
+- Atajos para cambiar de pestaña (`ctrl+pageup`/`ctrl+pagedown`) y reordenar. Revisar contraste en los 4 temas catppuccin con la prueba existente.
+
+## P5. Grid editable (antes 7.4)
+- Celdas editables con `F2` o doble clic, cambios pendientes resaltados, `Submit` y `Revert`, vista previa del `UPDATE` exacto, ejecución en una transacción por plan, guard y política del ambiente, historial.
+- Contrato nuevo (v6): `RowChange`; `driver.apply_changes` parametrizado, `session.apply_edits`. Solo con clave primaria o única; sin ella, solo lectura con aviso. Insertar y borrar filas en un segundo paso.
+
+## P6. Gestor de conexiones dentro de la tui (aprobado por Jesús)
+Hoy solo se importan conexiones; hay que poder crear, editar, duplicar y eliminar. Va después de P5. `config` ya ofrece `add_connection`, `update_connection`, `remove_connection`, `update` y `update_policies` con bloqueo de archivo y escritura atómica; `contracts` valida cada campo; `secrets` maneja el llavero.
+- **Gestor (pantalla propia):** se abre con tecla, paleta y clic derecho en el árbol («Nueva conexión», «Editar», «Duplicar», «Eliminar»). Lista con carpetas y ambientes a la izquierda y formulario a la derecha; mover una conexión de carpeta y renombrar carpetas.
+- **Formulario (modal grande, diseño 7.2), con pestañas:**
+  - *General:* nombre, carpeta (autocompleta las existentes), motor (propone su puerto por defecto), host, puerto, usuario, base opcional, ambiente. El ID se genera del nombre (slug) y no cambia al editar.
+  - *Túnel:* ninguno, ssh (host, puerto, usuario, llave, salto; IPv6 admitido) o proxy SOCKS5 (con autenticación opcional, ver contrato v6).
+  - *Seguridad:* ambiente y la política que aplica (muestra sus reglas) y `read_only`.
+  - *Avanzado (contrato v6):* TLS (desactivado, requerido, verificar CA con ruta del certificado) y, en MongoDB, `authSource`.
+  - Validación en vivo con los mismos contratos (`HOST_RE`, rangos, anti-inyección de opciones); el error sale junto al campo y no se guarda con errores.
+- **Probar conexión (incluido):** botón que abre túnel y sesión temporales sin guardar nada y muestra versión del servidor y latencia, o el motivo del fallo. Modo aparte en `session` (`test_connection`): sin historial, sin estado y sin tocar la configuración; el túnel y la sesión se cierran siempre.
+- **Contraseña:** campo enmascarado; va al llavero bajo `secret_ref`, nunca al TOML ni a logs. Casillas «Recordar en el llavero» / «Pedir siempre». En edición vacío = no cambiar; botón «Olvidar contraseña guardada».
+- **Ambientes y políticas:** gestor sencillo de ambientes (nombre, color de la paleta, política) y plantillas de política (abierta, estricta, solo lectura) que escriben `policies.toml`. Un ambiente nuevo parte del piso seguro (confirmar).
+- **Seguridad de las operaciones:** copia `.bak` antes de la primera escritura de cada sesión; eliminar pide confirmación y avisa de consolas abiertas (se cierran) y contraseña guardada (se ofrece borrar), y en producción exige escribir el nombre exacto; editar host, puerto o túnel con sesión abierta pide reconectar y se bloquea con transacción abierta; si el archivo cambió a mano, recargar antes de guardar. Opción «Importar de DataGrip…» que reutiliza el flujo del importer (ensayo en seco y `--apply`).
+- **Contrato v6:** `Connection.tls` (modo y rutas de certificado, sin secretos en el TOML), `authSource` para MongoDB y credenciales de proxy SOCKS5 (usuario y `secret_ref`). Migración v5→v6 sin cambiar datos; el driver aplica TLS en los 3 motores y Mongo; el túnel envía la autenticación SOCKS5; fixtures y evals de contracts/config/driver/tunnel.
+- **Por servicio:** `tui` (gestor, formulario, ambientes, confirmaciones, menús), `session` (`test_connection`), `config` (copia `.bak`, detección de cambios externos), `driver`, `tunnel` y `contracts` (v6).
+- **Pruebas y evals:** propiedad (todo formulario válido produce un `connections.toml` que `load_dir` acepta; uno inválido nunca se guarda); búsqueda automática de que la contraseña no aparece en archivos, historial ni logs; edición concurrente con el bloqueo de archivo; clics reales con posiciones estables al enfocar; eval real con Docker: crear una conexión en la tui, probarla, conectar, editarla, reconectar y borrarla, con un caso por túnel ssh y uno con TLS; sabotajes.
+- **Entrega sugerida:** primero formulario, probar conexión y contraseña (con contrato v6); después gestor de ambientes y carpetas.
+
+## Diferido
+- Editor basado en vim (o editor intercambiable): replantear después de P5.
+- `Tx` manual.
+
+---
+# Estado al cerrar la jornada (2026-11-25) y cómo reanudar
+
+## Hecho y en el stage (sin commit)
+Fases 1 a 6, 5b y de la 7: 7.1 (contexto, menús con clic, foco), 7.2 (tema Catppuccin mocha, modales y botones planos), 7.3 (divisores, árbol de esquema, panel de datos, menú de tabla), IPv6/saltos/ssh huérfano, bloqueo de `config`, `list_schemas`/vistas/citado en `session` y `driver`, árbol PostgreSQL por esquemas, Vaciar y Eliminar con modal propio, exportar sin tope, aislamiento de pruebas de la tui. `ctrl+enter` funciona con el `map` de kitty (`docs/terminal.md`).
+
+## Para reanudar (en este orden)
+0. **Ya arreglado al cerrar:** la prueba de `test_tui_data_panel.py` ahora sostiene la ejecución con `release`; el eval de diseño pasó a 28 trozos de 5 pasos; la guarda del HOME real solo vigila presencia de archivos (el uso real de tdb escribe `layout.toml` a la vez). Aún falla 1 de ~4 corridas de la puerta cuando la máquina está muy cargada (`test_tui_layout_eval.py[4]`, 68 s en lugar de 40): revisar o mover esos trozos a `timing`.
+1. **(histórico) Prueba intermitente:** `services/tui/tests/test_tui_data_panel.py:531` (`test_si_el_editor_esta_ejecutando_la_carga_avisa_y_no_se_queda_cargando`). La ejecución de 0,4 s termina antes del doble clic con la máquina cargada. Arreglo: sostener la ejecución con el evento `release` de `FakeSession` en vez de `latency=0.4`. Además `test_tui_layout_eval.py[2]` y `[3]` pasan de 5 s con carga alta: partirlos.
+2. **Evals reales (`scripts/evals/e2e/`):**
+   - Quitar el `xfail(strict=True)` de `test_tui_table_pg_tree_lists_tables_of_the_connected_database` y adaptar los evals de PostgreSQL al nivel de esquema nuevo (base → esquema → tablas).
+   - `tui_exit_helpers.py:485` usa `state_dir=None`: inyectar un directorio temporal en los evals `tui_{remember,phase5,mongo,exit}` para que no escriban `~/.local/state/tdb`. (El `layout.toml` real de las 21:28 pudo ser tu uso normal de la tui o un eval; no se borró.)
+   - Sumar `list_schemas` y vistas a los evals de metadatos (`test_table_meta_eval.py`) y correr Docker completo por trozos con `timeout`.
+3. **Cierre de la Fase 7.3:** `uv run pytest -q -n auto` verde, `gate.sh --full`, Docker completo, `advisor` (pendiente: no se ha pasado en 7.x), stage y mensaje de commit.
+4. **Autocompletado PostgreSQL:** sugerir esquemas no públicos (hoy pide `list_tables(None)`).
+5. Luego, en orden: (P2 y P2b hechos; P2c barato hecho) resto de P2c (aspecto y centro), P1 (buscador del árbol), P3 (restaurar sesión), P4 (pestañas), P5 (grid editable), P6 (gestor de conexiones).
+
+## Pendientes tuyos
+- Hacer el commit único, instalar el hook de push (`uv run pre-commit install --hook-type pre-push`) y programar `scripts/nightly.sh`.
+- Verificar el CI en GitHub y Mac (sin verificar).
