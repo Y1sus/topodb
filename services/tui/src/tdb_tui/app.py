@@ -45,6 +45,7 @@ from tdb_session.api import (
 from textual import events
 from textual.app import App, ComposeResult, SystemCommand
 from textual.containers import Vertical
+from textual.css.query import NoMatches
 from textual.message import Message
 from textual.notifications import Notification, Notify
 from textual.screen import Screen
@@ -452,7 +453,10 @@ class TdbApp(ExecFeedback, TableActions, App):
         return self.query_one("#editors", TabbedContent)
 
     def active_editor(self) -> SqlEditor | None:
-        pane = self.editors.active_pane
+        try:
+            pane = self.editors.active_pane
+        except NoMatches:  # la pantalla ya se desmontó (temporizadores al cerrar la app)
+            return None
         if pane is None:
             return None
         found = pane.query(SqlEditor)
