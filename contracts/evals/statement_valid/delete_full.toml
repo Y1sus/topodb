@@ -1,0 +1,8 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Sentencia con rango, tablas y riesgos.
+text = "DELETE FROM t"
+kind = "delete"
+start = 12
+end = 25
+tables = ["t"]
+risks = ["delete_without_where", "write"]

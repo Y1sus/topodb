@@ -1,0 +1,12 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection MongoDB: host con opción.
+expect_path = "host"
+
+[data]
+id = "m"
+name = "M"
+engine = "mongodb"
+host = "-oProxyCommand=x"
+port = 27017
+user = "u"
+environment = "local"

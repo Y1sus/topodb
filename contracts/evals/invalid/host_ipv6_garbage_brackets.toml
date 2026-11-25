@@ -1,0 +1,12 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection con la ruta de error esperada.
+expect_path = "host"
+
+[data]
+id = "x"
+name = "X"
+engine = "mysql"
+host = "a]:["
+port = 3306
+user = "u"
+environment = "local"

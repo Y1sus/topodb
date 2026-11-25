@@ -1,0 +1,232 @@
+{
+  "contracts": {
+    "ChangeSet": {
+      "changes": "tuple[RowChange, ...]",
+      "database": "str | None",
+      "table": "str"
+    },
+    "Column": {
+      "name": "str",
+      "type_name": "str"
+    },
+    "ColumnSchema": {
+      "default": "str | None",
+      "extra": "str",
+      "name": "str",
+      "nullable": "bool",
+      "type_name": "str"
+    },
+    "Connection": {
+      "auth_source": "str | None",
+      "database": "str | None",
+      "engine": "Engine",
+      "environment": "str",
+      "folder": "str",
+      "host": "str",
+      "id": "str",
+      "name": "str",
+      "port": "int",
+      "secret_ref": "SecretRef | None",
+      "tls": "Tls",
+      "tunnel": "Tunnel",
+      "user": "str"
+    },
+    "Decision": {
+      "action": "Action",
+      "confirm_text": "str | None",
+      "reason": "str",
+      "risks": "tuple[Risk, ...]"
+    },
+    "Environment": {
+      "color": "str",
+      "name": "str",
+      "policy": "str"
+    },
+    "ForeignKeySchema": {
+      "columns": "tuple[str, ...]",
+      "name": "str",
+      "on_delete": "str | None",
+      "on_update": "str | None",
+      "ref_columns": "tuple[str, ...]",
+      "ref_table": "str"
+    },
+    "HistoryEntry": {
+      "action": "Action",
+      "confirmed": "bool",
+      "connection_id": "str",
+      "elapsed": "float | None",
+      "environment": "str",
+      "error": "str | None",
+      "id": "int | None",
+      "kind": "StatementKind",
+      "outcome": "HistoryOutcome",
+      "redacted": "bool",
+      "risks": "tuple[Risk, ...]",
+      "rows_affected": "int | None",
+      "tables": "tuple[str, ...]",
+      "text": "str",
+      "ts": "str"
+    },
+    "IndexSchema": {
+      "columns": "tuple[str, ...]",
+      "name": "str",
+      "unique": "bool"
+    },
+    "Policy": {
+      "name": "str",
+      "read_only": "bool",
+      "rules": "tuple[tuple[Risk, Action], ...]"
+    },
+    "ProxySpec": {
+      "host": "str",
+      "port": "int",
+      "secret_ref": "SecretRef | None",
+      "user": "str | None"
+    },
+    "QueryResult": {
+      "columns": "tuple[Column, ...]",
+      "cursor": "str | None",
+      "has_more": "bool",
+      "rows": "tuple[tuple[Any, ...], ...]"
+    },
+    "RowChange": {
+      "key": "Mapping[str, Value]",
+      "kind": "EditKind",
+      "values": "Mapping[str, Value]"
+    },
+    "SchemaChange": {
+      "kind": "ChangeKind",
+      "left": "str | None",
+      "name": "str | None",
+      "right": "str | None",
+      "table": "str"
+    },
+    "SchemaDiff": {
+      "changes": "tuple[SchemaChange, ...]",
+      "engine": "Engine",
+      "left": "str",
+      "right": "str"
+    },
+    "SchemaSnapshot": {
+      "database": "str",
+      "engine": "Engine",
+      "tables": "tuple[TableSchema, ...]"
+    },
+    "ScriptDecision": {
+      "action": "Action",
+      "decisions": "tuple[Decision, ...]"
+    },
+    "SecretRef": {
+      "ref": "str"
+    },
+    "SshTunnel": {
+      "host": "str",
+      "identity_file": "str | None",
+      "jump": "str | None",
+      "port": "int",
+      "user": "str | None"
+    },
+    "Statement": {
+      "end": "int | None",
+      "kind": "StatementKind",
+      "risks": "tuple[Risk, ...]",
+      "start": "int",
+      "tables": "tuple[str, ...]",
+      "text": "str"
+    },
+    "StatementReport": {
+      "elapsed": "float",
+      "error": "str | None",
+      "rows_affected": "int | None",
+      "statement": "Statement"
+    },
+    "TableSchema": {
+      "columns": "tuple[ColumnSchema, ...]",
+      "foreign_keys": "tuple[ForeignKeySchema, ...]",
+      "indexes": "tuple[IndexSchema, ...]",
+      "name": "str",
+      "primary_key": "tuple[str, ...]"
+    },
+    "Tls": {
+      "ca_file": "str | None",
+      "client_cert_file": "str | None",
+      "client_key_file": "str | None",
+      "mode": "TlsMode"
+    },
+    "Tunnel": {
+      "kind": "TunnelKind",
+      "proxy": "ProxySpec | None",
+      "ssh": "SshTunnel | None"
+    }
+  },
+  "enums": {
+    "Action": [
+      "allow",
+      "confirm",
+      "confirm_typing_name",
+      "block"
+    ],
+    "ChangeKind": [
+      "table_only_left",
+      "table_only_right",
+      "column_only_left",
+      "column_only_right",
+      "column_changed",
+      "primary_key_changed",
+      "index_only_left",
+      "index_only_right",
+      "index_changed",
+      "foreign_key_only_left",
+      "foreign_key_only_right",
+      "foreign_key_changed"
+    ],
+    "EditKind": [
+      "update",
+      "insert",
+      "delete"
+    ],
+    "Engine": [
+      "mysql",
+      "mariadb",
+      "postgresql",
+      "mongodb"
+    ],
+    "HistoryOutcome": [
+      "completed",
+      "failed",
+      "cancelled",
+      "blocked",
+      "declined"
+    ],
+    "Risk": [
+      "delete_without_where",
+      "update_without_where",
+      "select_without_where_or_limit",
+      "drop",
+      "truncate",
+      "ddl",
+      "write",
+      "unclassified"
+    ],
+    "StatementKind": [
+      "select",
+      "insert",
+      "update",
+      "delete",
+      "ddl",
+      "other"
+    ],
+    "TlsMode": [
+      "disabled",
+      "required",
+      "verify_ca",
+      "verify_full"
+    ],
+    "TunnelKind": [
+      "none",
+      "ssh",
+      "proxy"
+    ]
+  },
+  "schema_version": 6
+}

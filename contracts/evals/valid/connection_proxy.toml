@@ -1,0 +1,18 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection para el eval de contratos.
+id = "prod-maria"
+name = "Producción MariaDB"
+folder = "Production/Clientes"
+engine = "mariadb"
+host = "db.internal"
+port = 3306
+user = "ro"
+environment = "production"
+secret_ref = "tdb/prod-maria"
+
+[tunnel]
+kind = "proxy"
+
+[tunnel.proxy]
+host = "proxy.local"
+port = 1080

@@ -1,0 +1,16 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection (v6): verify_ca sin ca_file.
+expect_path = "tls.ca_file"
+
+[data]
+id = "c1"
+name = "C1"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+
+[data.tls]
+mode = "verify_ca"

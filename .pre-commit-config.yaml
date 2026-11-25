@@ -1,0 +1,25 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Hooks: commit rápido (llaves privadas y puerta) y pre-push completo (puerta --full).
+default_install_hook_types: [pre-commit, pre-push]
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: detect-private-key
+        stages: [pre-commit]
+  - repo: local
+    hooks:
+      - id: gate
+        name: puerta (ruff + pytest)
+        entry: scripts/gate.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: gate-full
+        name: puerta completa (evals aleatorios y rendimiento)
+        entry: scripts/gate.sh --full
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

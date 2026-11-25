@@ -1,0 +1,15 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection (v6): TLS required con certificado de cliente y ruta con espacios.
+id = "c1"
+name = "C1"
+engine = "mariadb"
+host = "db.internal"
+port = 3306
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+
+[tls]
+mode = "required"
+client_cert_file = "/home/u/mis certs/client.pem"
+client_key_file = "/home/u/mis certs/client.key"

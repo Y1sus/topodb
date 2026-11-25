@@ -1,0 +1,13 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection (v6): TLS disabled explícito (se omite al guardar).
+id = "c1"
+name = "C1"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+
+[tls]
+mode = "disabled"

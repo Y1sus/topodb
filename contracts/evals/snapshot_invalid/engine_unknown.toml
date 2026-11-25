@@ -1,0 +1,7 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Instantánea inválida con la ruta de error esperada.
+expect_path = "engine"
+
+[data]
+engine = "oracle"
+database = "d"

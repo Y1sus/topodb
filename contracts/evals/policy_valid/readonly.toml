@@ -1,0 +1,4 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Política de solo lectura sin reglas.
+name = "readonly"
+read_only = true

@@ -1,0 +1,18 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection (v6): disabled con certificado de cliente.
+expect_path = "tls.client_cert_file"
+
+[data]
+id = "c1"
+name = "C1"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+
+[data.tls]
+mode = "disabled"
+client_cert_file = "/a.pem"
+client_key_file = "/a.key"

@@ -1,0 +1,17 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection con la ruta de error esperada.
+expect_path = "tunnel.ssh"
+
+[data]
+id = "x"
+name = "X"
+engine = "mysql"
+host = "h"
+port = 3306
+user = "u"
+environment = "local"
+
+[data.tunnel]
+kind = "none"
+[data.tunnel.ssh]
+host = "b"

@@ -1,0 +1,7 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Sentencia inválida con la ruta de error esperada.
+expect_path = "risks[0]"
+
+[data]
+text = "x"
+risks = ["nope"]

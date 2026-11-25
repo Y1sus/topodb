@@ -1,0 +1,22 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection (v6): proxy con user con salto de línea.
+expect_path = "tunnel.proxy.user"
+
+[data]
+id = "c1"
+name = "C1"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+
+[data.tunnel]
+kind = "proxy"
+
+[data.tunnel.proxy]
+host = "p.local"
+port = 1080
+user = "u\nx"
+secret_ref = "tdb/c1-proxy"

@@ -1,0 +1,14 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection (v6): auth_source con barra.
+expect_path = "auth_source"
+
+[data]
+id = "c1"
+name = "C1"
+engine = "mongodb"
+host = "db.internal"
+port = 27017
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+auth_source = "admin/x"

@@ -1,0 +1,12 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection: el motor es sensible a mayúsculas ("MongoDB").
+expect_path = "engine"
+
+[data]
+id = "m"
+name = "M"
+engine = "MongoDB"
+host = "h"
+port = 27017
+user = "u"
+environment = "local"

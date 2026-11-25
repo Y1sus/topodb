@@ -1,0 +1,9 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection para el eval de contratos.
+id = "local-mysql"
+name = "Local MySQL"
+engine = "mysql"
+host = "127.0.0.1"
+port = 3306
+user = "root"
+environment = "local"

@@ -1,0 +1,19 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection (v6): llave con contenido PEM en vez de ruta.
+expect_path = "tls.client_key_file"
+
+[data]
+id = "c1"
+name = "C1"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+
+[data.tls]
+mode = "required"
+client_cert_file = "/a.pem"
+# La «P» va como escape TOML para que el hook detect-private-key no lo tome por una llave real.
+client_key_file = "-----BEGIN \u0050RIVATE KEY-----\nabc\n-----END \u0050RIVATE KEY-----"

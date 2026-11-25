@@ -1,0 +1,9 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Entrada de historial inválida con la ruta de error esperada.
+expect_path = "ts"
+
+[data]
+ts = "ayer"
+connection_id = "a"
+environment = "e"
+text = "x"

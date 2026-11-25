@@ -1,0 +1,18 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection con IPv6 literal para el eval de contratos.
+id = "prod-ipv6"
+name = "Producción MariaDB"
+folder = "Production/Clientes"
+engine = "mariadb"
+host = "::1"
+port = 3306
+user = "ro"
+environment = "production"
+secret_ref = "tdb/prod-ipv6"
+
+[tunnel]
+kind = "proxy"
+
+[tunnel.proxy]
+host = "fd00::53"
+port = 1080

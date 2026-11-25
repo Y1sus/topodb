@@ -1,0 +1,16 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection (v6): tls sin mode.
+expect_path = "tls.mode"
+
+[data]
+id = "c1"
+name = "C1"
+engine = "postgresql"
+host = "db.internal"
+port = 5432
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+
+[data.tls]
+ca_file = "/a.pem"

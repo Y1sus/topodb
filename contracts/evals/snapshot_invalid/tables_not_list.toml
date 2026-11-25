@@ -1,0 +1,8 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Instantánea inválida con la ruta de error esperada.
+expect_path = "tables"
+
+[data]
+engine = "mysql"
+database = "d"
+tables = "t"

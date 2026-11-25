@@ -1,0 +1,22 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection con IPv6 literal para el eval de contratos.
+id = "develop-ipv6"
+name = "Develop PostgreSQL"
+folder = "Develop"
+engine = "postgresql"
+host = "[2001:db8::10]"
+port = 5433
+database = "develop"
+user = "dev"
+environment = "develop"
+secret_ref = "tdb/develop-ipv6"
+
+[tunnel]
+kind = "ssh"
+
+[tunnel.ssh]
+host = "2001:db8::1"
+port = 2222
+user = "deploy"
+jump = "j1,deploy@[2001:db8::2]:2200"
+identity_file = "~/.ssh/id_ed25519"

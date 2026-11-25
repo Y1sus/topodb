@@ -1,0 +1,117 @@
+{
+  "contracts": {
+    "Column": {
+      "name": "str",
+      "type_name": "str"
+    },
+    "Connection": {
+      "database": "str | None",
+      "engine": "Engine",
+      "environment": "str",
+      "folder": "str",
+      "host": "str",
+      "id": "str",
+      "name": "str",
+      "port": "int",
+      "secret_ref": "SecretRef | None",
+      "tunnel": "Tunnel",
+      "user": "str"
+    },
+    "Decision": {
+      "action": "Action",
+      "confirm_text": "str | None",
+      "reason": "str",
+      "risks": "tuple[Risk, ...]"
+    },
+    "Environment": {
+      "color": "str",
+      "name": "str",
+      "policy": "str"
+    },
+    "Policy": {
+      "name": "str",
+      "read_only": "bool",
+      "rules": "tuple[tuple[Risk, Action], ...]"
+    },
+    "ProxySpec": {
+      "host": "str",
+      "port": "int"
+    },
+    "QueryResult": {
+      "columns": "tuple[Column, ...]",
+      "cursor": "str | None",
+      "has_more": "bool",
+      "rows": "tuple[tuple[Any, ...], ...]"
+    },
+    "ScriptDecision": {
+      "action": "Action",
+      "decisions": "tuple[Decision, ...]"
+    },
+    "SecretRef": {
+      "ref": "str"
+    },
+    "SshTunnel": {
+      "host": "str",
+      "identity_file": "str | None",
+      "jump": "str | None",
+      "port": "int",
+      "user": "str | None"
+    },
+    "Statement": {
+      "end": "int | None",
+      "kind": "StatementKind",
+      "risks": "tuple[Risk, ...]",
+      "start": "int",
+      "tables": "tuple[str, ...]",
+      "text": "str"
+    },
+    "StatementReport": {
+      "elapsed": "float",
+      "error": "str | None",
+      "rows_affected": "int | None",
+      "statement": "Statement"
+    },
+    "Tunnel": {
+      "kind": "TunnelKind",
+      "proxy": "ProxySpec | None",
+      "ssh": "SshTunnel | None"
+    }
+  },
+  "enums": {
+    "Action": [
+      "allow",
+      "confirm",
+      "confirm_typing_name",
+      "block"
+    ],
+    "Engine": [
+      "mysql",
+      "mariadb",
+      "postgresql"
+    ],
+    "Risk": [
+      "delete_without_where",
+      "update_without_where",
+      "select_without_where_or_limit",
+      "drop",
+      "truncate",
+      "ddl",
+      "write",
+      "unclassified"
+    ],
+    "StatementKind": [
+      "select",
+      "insert",
+      "update",
+      "delete",
+      "ddl",
+      "other"
+    ],
+    "TunnelKind": [
+      "none",
+      "ssh",
+      "proxy"
+    ]
+  },
+  "schema_version": 3
+}

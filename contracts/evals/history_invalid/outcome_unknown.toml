@@ -1,0 +1,10 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Entrada de historial inválida con la ruta de error esperada.
+expect_path = "outcome"
+
+[data]
+ts = "2026-11-24T15:47:48Z"
+connection_id = "a"
+environment = "e"
+text = "x"
+outcome = "perdido"

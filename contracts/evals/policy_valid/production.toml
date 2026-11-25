@@ -1,0 +1,12 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Política de producción completa.
+name = "production"
+read_only = false
+delete_without_where = "block"
+update_without_where = "block"
+drop = "block"
+truncate = "block"
+ddl = "confirm_typing_name"
+select_without_where_or_limit = "confirm"
+unclassified = "block"
+write = "confirm"

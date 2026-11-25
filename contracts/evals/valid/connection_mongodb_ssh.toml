@@ -1,0 +1,20 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection MongoDB con túnel ssh y base por defecto.
+id = "prod-mongo"
+name = "Prod MongoDB"
+folder = "Production"
+engine = "mongodb"
+host = "10.0.0.9"
+port = 27018
+database = "admin"
+user = "ro"
+environment = "production"
+secret_ref = "tdb/prod-mongo"
+
+[tunnel]
+kind = "ssh"
+
+[tunnel.ssh]
+host = "bastion.example.com"
+port = 22
+user = "deploy"

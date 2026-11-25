@@ -1,0 +1,9 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection MongoDB mínima.
+id = "local-mongo"
+name = "Local MongoDB"
+engine = "mongodb"
+host = "localhost"
+port = 27017
+user = "admin"
+environment = "local"

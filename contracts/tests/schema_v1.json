@@ -1,0 +1,75 @@
+{
+  "contracts": {
+    "Column": {
+      "name": "str",
+      "type_name": "str"
+    },
+    "Connection": {
+      "engine": "Engine",
+      "environment": "str",
+      "folder": "str",
+      "host": "str",
+      "id": "str",
+      "name": "str",
+      "port": "int",
+      "secret_ref": "SecretRef | None",
+      "tunnel": "Tunnel",
+      "user": "str"
+    },
+    "Environment": {
+      "color": "str",
+      "name": "str",
+      "policy": "str"
+    },
+    "ProxySpec": {
+      "host": "str",
+      "port": "int"
+    },
+    "QueryResult": {
+      "columns": "tuple[Column, ...]",
+      "cursor": "str | None",
+      "has_more": "bool",
+      "rows": "tuple[tuple[Any, ...], ...]"
+    },
+    "SecretRef": {
+      "ref": "str"
+    },
+    "SshTunnel": {
+      "host": "str",
+      "identity_file": "str | None",
+      "jump": "str | None",
+      "port": "int",
+      "user": "str | None"
+    },
+    "Statement": {
+      "kind": "StatementKind",
+      "text": "str"
+    },
+    "Tunnel": {
+      "kind": "TunnelKind",
+      "proxy": "ProxySpec | None",
+      "ssh": "SshTunnel | None"
+    }
+  },
+  "enums": {
+    "Engine": [
+      "mysql",
+      "mariadb",
+      "postgresql"
+    ],
+    "StatementKind": [
+      "select",
+      "insert",
+      "update",
+      "delete",
+      "ddl",
+      "other"
+    ],
+    "TunnelKind": [
+      "none",
+      "ssh",
+      "proxy"
+    ]
+  },
+  "schema_version": 1
+}

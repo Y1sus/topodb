@@ -1,0 +1,7 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Política inválida con la ruta de error esperada.
+expect_path = "drop"
+
+[data]
+name = "p"
+drop = "bloquear"

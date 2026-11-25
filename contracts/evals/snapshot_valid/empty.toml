@@ -1,0 +1,4 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Instantánea sin tablas.
+engine = "postgresql"
+database = "postgres"

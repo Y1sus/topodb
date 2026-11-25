@@ -1,0 +1,14 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection (v6): TLS verify_ca solo con CA.
+id = "c1"
+name = "C1"
+engine = "mysql"
+host = "db.internal"
+port = 3306
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+
+[tls]
+mode = "verify_ca"
+ca_file = "/etc/ssl/tdb/ca.pem"

@@ -1,0 +1,114 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Metadatos del proyecto topodb (gestor de bases de datos en terminal).
+[project]
+name = "topodb"
+version = "0.0.1"
+description = "Gestor de bases de datos en terminal"
+requires-python = ">=3.12"
+dependencies = [
+    "cryptography>=50.0.2",
+    "defusedxml>=0.7.1",
+    "keyring>=25.7.0",
+    "psycopg[binary]>=3.3.9",
+    "pymongo>=4.10",
+    "pymysql>=1.2.4",
+    "sqlglot==30.33.0",
+    "textual[syntax]==8.2.8",
+    "tomli-w>=1.2.0",
+]
+
+[project.scripts]
+topodb = "tdb_tui.__main__:main"
+topodb-import = "tdb_importer.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = [
+    "contracts/src/tdb_contracts",
+    "services/completion/src/tdb_completion",
+    "services/config/src/tdb_config",
+    "services/driver/src/tdb_driver",
+    "services/export/src/tdb_export",
+    "services/guard/src/tdb_guard",
+    "services/history/src/tdb_history",
+    "services/importer/src/tdb_importer",
+    "services/mongoparse/src/tdb_mongoparse",
+    "services/schemadiff/src/tdb_schemadiff",
+    "services/secrets/src/tdb_secrets",
+    "services/session/src/tdb_session",
+    "services/sqlparse/src/tdb_sqlparse",
+    "services/tui/src/tdb_tui",
+    "services/tunnel/src/tdb_tunnel",
+]
+
+[tool.hatch.build.targets.wheel.sources]
+"contracts/src" = ""
+"services/completion/src" = ""
+"services/config/src" = ""
+"services/driver/src" = ""
+"services/export/src" = ""
+"services/guard/src" = ""
+"services/history/src" = ""
+"services/importer/src" = ""
+"services/mongoparse/src" = ""
+"services/schemadiff/src" = ""
+"services/secrets/src" = ""
+"services/session/src" = ""
+"services/sqlparse/src" = ""
+"services/tui/src" = ""
+"services/tunnel/src" = ""
+
+[tool.hatch.build.targets.sdist]
+include = ["contracts", "services", "pyproject.toml", "README.md", "docs"]
+exclude = ["**/__pycache__", "**/evals/results*"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-timeout>=2.3",
+    "pytest-socket>=0.7",
+    "ruff>=0.8",
+    "pre-commit>=4",
+    "pytest-xdist>=3.8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["contracts/tests", "services", "scripts/evals/pipeline"]
+python_files = ["test_*.py"]
+pythonpath = [
+    "contracts/src",
+    "services/config/src",
+    "services/schemadiff/src",
+    "services/export/src",
+    "services/completion/src",
+    "services/driver/src",
+    "services/guard/src",
+    "services/history/src",
+    "services/importer/src",
+    "services/mongoparse/src",
+    "services/secrets/src",
+    "services/session/src",
+    "services/sqlparse/src",
+    "services/tui/src",
+    "services/tunnel/src",
+]
+timeout = 5
+addopts = "--disable-socket -m 'not eval and not timing'"
+markers = [
+    "eval: eval periódico, fuera de la puerta",
+    "timing: mide tiempo real; corre solo, en serie, al final de la puerta",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101"]
+"**/evals/**" = ["S101", "S311"]

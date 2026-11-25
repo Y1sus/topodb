@@ -1,0 +1,12 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture inválido de Connection MongoDB: puerto 0.
+expect_path = "port"
+
+[data]
+id = "m"
+name = "M"
+engine = "mongodb"
+host = "h"
+port = 0
+user = "u"
+environment = "local"

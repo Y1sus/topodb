@@ -1,0 +1,13 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Intento bloqueado por el guard.
+ts = "2026-11-24T15:48:00.250000Z"
+connection_id = "prod-app"
+environment = "production"
+text = "DELETE FROM t"
+kind = "delete"
+outcome = "blocked"
+action = "block"
+risks = ["delete_without_where", "write"]
+tables = ["t"]
+confirmed = false
+redacted = false

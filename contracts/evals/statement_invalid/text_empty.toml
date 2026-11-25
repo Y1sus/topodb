@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Sentencia inválida con la ruta de error esperada.
+expect_path = "text"
+
+[data]
+text = "  "

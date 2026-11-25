@@ -1,0 +1,19 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture válido de Connection (v6): proxy SOCKS5 con usuario y secret_ref.
+id = "c1"
+name = "C1"
+engine = "mariadb"
+host = "db.internal"
+port = 3306
+user = "app"
+environment = "production"
+secret_ref = "tdb/c1"
+
+[tunnel]
+kind = "proxy"
+
+[tunnel.proxy]
+host = "proxy.local"
+port = 1080
+user = "socks_user"
+secret_ref = "tdb/c1-proxy"

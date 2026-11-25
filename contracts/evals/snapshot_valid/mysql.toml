@@ -1,0 +1,17 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Instantánea mínima de MySQL.
+engine = "mysql"
+database = "ventas"
+
+[[tables]]
+name = "clientes"
+primary_key = ["id"]
+
+[[tables.columns]]
+name = "id"
+type_name = "int"
+nullable = false
+
+[[tables.columns]]
+name = "email"
+type_name = "varchar(120)"

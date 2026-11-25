@@ -1,0 +1,4 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Política local mínima.
+name = "local"
+delete_without_where = "confirm"
