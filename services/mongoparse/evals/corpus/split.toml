@@ -1,0 +1,94 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Corpus mongoparse: separación de sentencias, comentarios, strings y evasiones. t = textos exactos.
+case = [
+  {sql='''db.a.find({x: 1}); db.b.find({x: 2})''', x=["select: | a", "select: | b"], t=["db.a.find({x: 1})", "db.b.find({x: 2})"]},
+  {sql='''db.a.find({x: 1})
+db.b.find({x: 2})''', x=["select: | a", "select: | b"]},
+  {sql='''db.a.find({x: 1});
+db.b.drop();
+''', x=["select: | a", "ddl: drop ddl write | b"], t=["db.a.find({x: 1})", "db.b.drop()"]},
+  {sql='''db.a.find({x: 1})
+  .sort({x: 1})
+  .limit(5)''', x=["select: | a"]},
+  {sql='''db.a.find({x: 1}).
+  sort({x: 1})''', x=["select: | a"]},
+  {sql='''db.a
+  .deleteMany({})''', x=["delete: delete_without_where write | a"]},
+  {sql='''db.a.deleteMany
+({})''', x=["delete: delete_without_where write | a"]},
+  {sql='''db.
+a.
+deleteMany(
+{
+}
+)''', x=["delete: delete_without_where write | a"]},
+  {sql='''db . a . deleteMany ( { } )''', x=["delete: delete_without_where write | a"]},
+  {sql='''db.a./* c */deleteMany({})''', x=["delete: delete_without_where write | a"]},
+  {sql='''db.a.// c
+deleteMany({})''', x=["delete: delete_without_where write | a"]},
+  {sql='''db.a.deleteMany/**/({})''', x=["delete: delete_without_where write | a"]},
+  {sql='''db.a.deleteMany({}) // db.a.find()''', x=["delete: delete_without_where write | a"], t=["db.a.deleteMany({}) // db.a.find()"]},
+  {sql='''// deleteMany({})
+db.a.find({x: 1})''', x=["select: | a"], t=["// deleteMany({})\ndb.a.find({x: 1})"]},
+  {sql='''/* db.a.drop() */ db.a.find({x: 1})''', x=["select: | a"]},
+  {sql='''/* db.a.drop() */''', x=[]},
+  {sql='''// nada''', x=[]},
+  {sql='''   ''', x=[]},
+  {sql='''''', x=[]},
+  {sql=''';;;''', x=[]},
+  {sql='''db.a.find({x: 1}) // fin
+// otro''', x=["select: | a"], t=["db.a.find({x: 1}) // fin"]},
+  {sql='''db.a.insertOne({x: ";"}); db.a.drop()''', x=["insert: write | a", "ddl: drop ddl write | a"]},
+  {sql='''db.a.insertOne({x: "'; db.a.drop(); '"})''', x=["insert: write | a"]},
+  {sql='''db.a.insertOne({x: '"; db.a.drop(); "'})''', x=["insert: write | a"]},
+  {sql='''db.a.insertOne({x: "a\"; db.a.drop(); \""})''', x=["insert: write | a"]},
+  {sql='''db.a.insertOne({x: 'a\'; db.a.drop(); \''})''', x=["insert: write | a"]},
+  {sql='''db.a.insertOne({x: "// no es comentario; db.a.drop()"})''', x=["insert: write | a"]},
+  {sql='''db.a.insertOne({x: "/* no es comentario */"}); db.a.drop()''', x=["insert: write | a", "ddl: drop ddl write | a"]},
+  {sql='''db.a.find({x: /;/}); db.a.drop()''', x=["select: | a", "ddl: drop ddl write | a"]},
+  {sql='''db.a.find({x: /["']/}); db.a.drop()''', x=["select: | a", "ddl: drop ddl write | a"]},
+  {sql='''db.a.find({x: /[/]/i})''', x=["select: | a"]},
+  {sql='''db.a.find({x: /\//})''', x=["select: | a"]},
+  {sql='''db.a.find({x: 1 // c
+})''', x=["select: | a"]},
+  {sql='''db.a.insertOne({x: 1,
+  y: 2,
+  z: [1,
+    2]})
+db.a.drop()''', x=["insert: write | a", "ddl: drop ddl write | a"]},
+  {sql='''db.a.find(;db.b.drop();)''', x=["other: drop ddl write unclassified"]},
+  {sql='''db.a.find({x: "abc
+}); db.b.drop()''', x=["other: unclassified", "ddl: drop ddl write | b"]},
+  {sql='''db.a.find({x: `abc; db.b.drop()`})''', x=["other: drop ddl write unclassified"]},
+  {sql='''db.a.find()
+(db.b.drop())''', x=["other: drop ddl write unclassified"]},
+  {sql='''db.a.find()
+[0]''', x=["other: unclassified"]},
+  {sql='''db.a.drop()db.b.drop()''', x=["other: drop ddl write unclassified"]},
+  {sql='''db.a.find()
+  /* c */ .limit(1)''', x=["select: | a"]},
+  {sql='''show dbs
+show collections
+db.a.find({x: 1})''', x=["select:", "select:", "select: | a"]},
+  {sql='''db.a.find({x: 1})
+show dbs''', x=["select: | a", "select:"]},
+  {sql='''db.a.find({x: "\u0061"})''', x=["select: | a"]},
+  {sql='''db.getCollection("\u0075sers").drop()''', x=["ddl: drop ddl write | users"]},
+  {sql='''db.getCollection("us\x65rs").deleteMany({})''', x=["delete: delete_without_where write | users"]},
+  {sql='''db.getCollection("us\u{65}rs").deleteMany({})''', x=["delete: delete_without_where write | users"]},
+  {sql='''db["\u0064eleteMany"]({})''', x=["other: delete_without_where write unclassified"]},
+  {sql='''db["users"]["\u0064eleteMany"]({})''', x=["delete: delete_without_where write | users"]},
+  {sql='''db["users"]['deleteMany']({})''', x=["delete: delete_without_where write | users"]},
+  {sql='''db['users']['deleteMany']({ })''', x=["delete: delete_without_where write | users"]},
+  {sql='''db [ "users" ] [ "deleteMany" ] ( { } )''', x=["delete: delete_without_where write | users"]},
+  {sql='''db.getCollection('x').deleteMany({})''', x=["delete: delete_without_where write | x"]},
+  {sql='''db.getCollection("x").getCollection("y")''', x=["other: unclassified | x"]},
+  {sql='''db.getSiblingDB("otra").getCollection("x")["drop"]()''', x=["ddl: drop ddl write | otra.x"]},
+  {sql='''db.getSiblingDB("a").getSiblingDB("b").x.drop()''', x=["ddl: drop ddl write | b.x"]},
+  {sql='''db.getSiblingDB(x).y.drop()''', x=["other: drop ddl write unclassified"]},
+  {sql='''db.getSiblingDB().y.drop()''', x=["other: drop ddl write unclassified"]},
+  {sql='''db.users.find({}).limit(5).toArray()''', x=["select: | users"]},
+  {sql='''db.users.find().toArray()''', x=["select: select_without_where_or_limit | users"]},
+  {sql='''db.users.find({n: 1})''', x=["select: | users"]},
+  {sql='''db.a.find({x: 1}),db.b.drop()''', x=["other: drop ddl write unclassified"]},
+]

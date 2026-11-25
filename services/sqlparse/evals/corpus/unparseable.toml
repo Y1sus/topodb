@@ -1,0 +1,25 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Corpus etiquetado a mano: SQL malformado o hostil. Debe fallar cerrado sin excepción.
+case = [
+  {e="all", sql="SELEC * FROM t", x=["other: unclassified"]},
+  {e="all", sql="DELETE FROM", x=["delete: delete_without_where unclassified write"]},
+  {e="all", sql="UPDATE", x=["update: unclassified update_without_where write"]},
+  {e="all", sql="INSERT INTO", x=["insert: unclassified write"]},
+  {e="all", sql="DROP", x=["ddl: ddl drop unclassified write"]},
+  {e="all", sql="TRUNCATE", x=["ddl: ddl truncate unclassified write"]},
+  {e="all", sql="SELECT * FROM t WHERE", x=["other: select_without_where_or_limit unclassified"]},
+  {e="all", sql=")(", x=["other: unclassified"]},
+  {e="all", sql="\u0000", x=["other: unclassified"]},
+  {e="all", sql="ＤELETE FROM t", x=["other: unclassified"]},
+  {e="all", sql="dеlete from t", x=["other: unclassified"]},
+  {e="pg", sql="DELETE FROM t WHERE CURRENT OF c", x=["delete: delete_without_where unclassified write"]},
+  {e="all", sql="DELETE FROM t WHERE a = (", x=["delete: delete_without_where unclassified write"]},
+  {e="all", sql="DROP TABLE", x=["ddl: ddl drop unclassified write"]},
+  {e="all", sql="SELECT 1; SELEC 2; DELETE FROM t", x=["select:", "other: unclassified", "delete: delete_without_where write | t"]},
+  {e="all", sql="WITH", x=["other: unclassified"]},
+  {e="all", sql="WITH x AS (SELECT 1) DELETE", x=["other: delete_without_where unclassified write"]},
+  {e="all", sql="(DELETE FROM t)", x=["other: delete_without_where select_without_where_or_limit unclassified write"]},
+  {e="all", sql="--", x=[]},
+  {e="all", sql="/**/", x=[]},
+  {e="all", sql="/*", x=[]},
+]
