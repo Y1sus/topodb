@@ -14,7 +14,7 @@ Gestor de bases de datos en terminal para uso personal. Reemplaza DataGrip para 
 | Secretos | keyring del sistema, nunca en texto plano |
 | Config | TOML en `~/.config/tdb/` |
 | Nombre | `tdb` |
-| Ruta | `/home/jesus/Documents/Develop/repos/tdb` |
+| Ruta | `/home/jesus/Documents/Develop/repos/topodb` |
 
 ## Punto de partida (DataGrip)
 
