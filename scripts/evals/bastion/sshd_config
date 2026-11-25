@@ -1,0 +1,14 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Configuración sshd de evals: autenticación solo por llave pública.
+Port 22
+HostKey /etc/ssh/ssh_host_ed25519_key
+AuthorizedKeysFile /etc/ssh/tdb_authorized_keys
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+PermitRootLogin no
+AllowUsers tunnel
+AllowTcpForwarding yes
+X11Forwarding no
+StrictModes no
+LogLevel ERROR

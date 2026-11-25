@@ -1,0 +1,145 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Entorno de evals de tdb. SOLO PARA PRUEBAS: credenciales fijas tdb_test / tdb_test_pw.
+# Proyecto compose obligatorio: -p tdb-evals. Las BD SQL no publican puertos; el único camino es
+# el bastión (ssh), el proxy SOCKS5 y toxiproxy (que a su vez no publica listeners, solo su API).
+# Puertos de host (todos en 127.0.0.1) los elige run_evals.sh en TDB_EVAL_*_PORT.
+# MongoDB (auth activa) SÍ publica 127.0.0.1:${TDB_EVAL_MONGO_PORT:-27117}: los evals de mongo
+# no pasan por el bastión.
+name: tdb-evals
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: tdb_root_pw
+      MYSQL_DATABASE: tdb_eval
+      MYSQL_USER: tdb_test
+      MYSQL_PASSWORD: tdb_test_pw
+    tmpfs: [/var/lib/mysql]
+    networks: [evals]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -utdb_test -ptdb_test_pw --silent"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: tdb_root_pw
+      MARIADB_DATABASE: tdb_eval
+      MARIADB_USER: tdb_test
+      MARIADB_PASSWORD: tdb_test_pw
+    tmpfs: [/var/lib/mysql]
+    networks: [evals]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tdb_test
+      POSTGRES_PASSWORD: tdb_test_pw
+      POSTGRES_DB: tdb_eval
+    tmpfs: [/var/lib/postgresql/data]
+    networks: [evals]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tdb_test -d tdb_eval"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  mongodb:
+    image: mongo:latest
+    command: ["mongod", "--auth", "--bind_ip_all"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: tdb_test
+      MONGO_INITDB_ROOT_PASSWORD: tdb_test_pw
+    tmpfs: [/data/db]
+    # Los evals crean y borran colecciones sin parar: con el límite por defecto (1024) WiredTiger
+    # agota los descriptores (fassert) y mongod muere.
+    ulimits:
+      nofile: {soft: 64000, hard: 64000}
+    ports:
+      - "127.0.0.1:${TDB_EVAL_MONGO_PORT:-27117}:27017"
+    networks: [evals]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --port 27017 -u tdb_test -p tdb_test_pw --authenticationDatabase admin
+          --eval "db.adminCommand('ping').ok" | grep -q 1
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  bastion:
+    build: ./bastion
+    image: tdb-evals-sshd:1
+    hostname: bastion
+    volumes:
+      - ${TDB_EVAL_SERVER_DIR:?}:/server:ro
+    ports:
+      - "127.0.0.1:${TDB_EVAL_BASTION_PORT:?}:22"
+    networks: [evals]
+    depends_on:
+      mysql: {condition: service_healthy}
+      mariadb: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  inner:
+    build: ./bastion
+    image: tdb-evals-sshd:1
+    hostname: inner
+    volumes:
+      - ${TDB_EVAL_SERVER_DIR:?}:/server:ro
+    networks: [evals]
+    depends_on:
+      mysql: {condition: service_healthy}
+      mariadb: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  socks:
+    build: ./socks
+    image: tdb-evals-socks:1
+    ports:
+      - "127.0.0.1:${TDB_EVAL_SOCKS_PORT:?}:1080"
+    networks: [evals]
+    depends_on:
+      mysql: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1080"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/etc/toxiproxy.json"]
+    volumes:
+      - ./toxiproxy.json:/etc/toxiproxy.json:ro
+    ports:
+      - "127.0.0.1:${TDB_EVAL_TOXI_PORT:?}:8474"
+    networks: [evals]
+    depends_on:
+      mysql: {condition: service_healthy}
+      mariadb: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+
+networks:
+  evals:
+    name: tdb-evals-net
