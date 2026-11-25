@@ -1,0 +1,21 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# CI: puerta completa e instalación limpia en Linux y Mac (sin Docker; los evals con servidores van aparte).
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: scripts/gate.sh --full
+      - run: scripts/install_check.sh
+      - run: TDB_PYTHON=3.12 scripts/install_check.sh
