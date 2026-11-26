@@ -296,7 +296,7 @@ Las teclas, operadores y comandos soportados son los de [`vimedit`](../vimedit/R
 
 ### Indicadores
 
-- Modo al inicio de la barra de contexto: `-- NORMAL --`, `-- INSERT --`, `-- VISUAL --`, `-- VISUAL LINE --`, `-- REPLACE --`, `-- COMMAND --`.
+- Modo abajo a la derecha, a la izquierda de `^p palette` (`vim_footer.py`): `NORMAL`, `INSERT`, `VISUAL`, `V-LINE`, `REPLACE`, `COMMAND`. Ancho fijo de 9, fondo por modo con variables del tema (texto a 4.5:1), no se recorta en terminales angostas y en modo normal del editor no existe.
 - Cursor en bloque fijo en Normal y Visual; en Insert y Replace, subrayado que parpadea (`TextArea` no tiene cursor de barra).
 - Línea `:`, `/`, `?`, mensaje del motor, comando pendiente (`2d`) y `grabando @a` en el borde inferior del editor: no cambia ninguna altura.
 - Una tecla sin efecto no suena: parpadea el borde inferior con el mensaje.

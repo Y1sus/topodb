@@ -75,6 +75,13 @@ OptionList > .option-list--option-highlighted { background: $primary; color: $td
 OptionList > .option-list--option-hover { background: $panel; color: $text; }
 
 FooterKey:hover { background: $panel; color: $text; }
+ModeBadge { dock: right; width: 9; height: 1; content-align: center middle; text-style: bold;
+    color: $surface; }
+ModeBadge.-normal { background: $tdb-info; }
+ModeBadge.-insert { background: $tdb-ok; }
+ModeBadge.-visual { background: $tdb-orange; }
+ModeBadge.-replace { background: $tdb-bad; }
+ModeBadge.-command { background: $tdb-warn; }
 
 ToastRack { margin-bottom: 2; }
 Toast { background: $surface; color: $text; border: none; padding: 0 1; margin-top: 0;

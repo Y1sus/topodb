@@ -21,10 +21,10 @@ from table_eval_helpers import SQL_ENGINES  # noqa: E402
 from tdb_config import save_policies  # noqa: E402
 from tdb_contracts import Policy, SecretRef  # noqa: E402
 from tdb_secrets import SecretStore  # noqa: E402
-from tdb_tui.context_bar import ContextBar  # noqa: E402
 from tdb_tui.edit_model import MSG_READ_ONLY  # noqa: E402
 from tdb_tui.grid_edit import CellEditor  # noqa: E402
 from tdb_tui.marks import MarkState  # noqa: E402
+from tdb_tui.vim_footer import ModeBadge  # noqa: E402
 from test_tui_table_eval import (  # noqa: E402
     grid_cells,
     menu_choose,
@@ -620,21 +620,25 @@ async def scenario_vim(ctx) -> Card:
     async with open_tui(ctx) as t:
         await t.open_connection(cid)
         await t.set_script("", typed=False)
-        mode = lambda: t.app.query_one(ContextBar).plain.split("  ")[0]  # noqa: E731
+
+        def mode() -> str:
+            badges = t.app.screen_stack[0].query(ModeBadge)
+            return badges.first().mode if badges else ""
+
         t.editor.focus()
         await t.press("alt+v")
-        card.ok("alt_v_enters_normal", await soft_until(t, lambda: mode() == "-- NORMAL --", 10))
+        card.ok("alt_v_enters_normal", await soft_until(t, lambda: mode() == "NORMAL", 10))
         await t.press("i")
         insert = f"INSERT INTO {VIM} VALUES (7)"
         await t.type(insert)
-        card.ok("typed_in_insert", mode() == "-- INSERT --" and t.editor.text == insert)
+        card.ok("typed_in_insert", mode() == "INSERT" and t.editor.text == insert)
         since = t.mark()
         await t.press("ctrl+enter")
         await t.notice("Ejecución completada", since, 30)
         await t.wait_idle()
         got = await off(ctx.v.rows, f"SELECT id FROM {VIM}")
         card.ok("ctrl_enter_ran_on_server", got == [(7,)])
-        card.ok("still_in_insert", mode() == "-- INSERT --")
+        card.ok("still_in_insert", mode() == "INSERT")
 
         await t.press("escape")
         await t.press("c", "c")
@@ -656,7 +660,7 @@ async def scenario_vim(ctx) -> Card:
         run_state = t.app.run_state
         card.ok(
             "esc_in_insert_only_leaves_insert",
-            mode() == "-- NORMAL --"
+            mode() == "NORMAL"
             and run_state is not None
             and not run_state.cancel_requested
             and await off(ctx.v.sleeping) == 1,

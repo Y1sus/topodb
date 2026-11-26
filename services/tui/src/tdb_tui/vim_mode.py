@@ -31,12 +31,12 @@ from tdb_tui.layout import focus_skipping_bars
 Pos = tuple[int, int]
 
 LABELS = {
-    Mode.NORMAL: "-- NORMAL --",
-    Mode.INSERT: "-- INSERT --",
-    Mode.VISUAL: "-- VISUAL --",
-    Mode.VISUAL_LINE: "-- VISUAL LINE --",
-    Mode.REPLACE: "-- REPLACE --",
-    Mode.COMMAND: "-- COMMAND --",
+    Mode.NORMAL: "NORMAL",
+    Mode.INSERT: "INSERT",
+    Mode.VISUAL: "VISUAL",
+    Mode.VISUAL_LINE: "V-LINE",
+    Mode.REPLACE: "REPLACE",
+    Mode.COMMAND: "COMMAND",
 }
 VISUAL = (Mode.VISUAL, Mode.VISUAL_LINE)
 TYPING = (Mode.INSERT, Mode.REPLACE)

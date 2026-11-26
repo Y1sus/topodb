@@ -2,9 +2,11 @@
 # Modo vim del editor: alternar y persistir, teclas, ejecución, autocompletado, ratón y `:`.
 import tomllib
 
+from tdb_tui import theme as T
 from tdb_tui.context_bar import ContextBar
 from tdb_tui.marks import MarkState
 from tdb_tui.screens import ChoiceModal
+from tdb_tui.vim_footer import ModeBadge
 from tui_helpers import (
     SIZE,
     click_when_idle,
@@ -48,7 +50,8 @@ async def keys(pilot, text: str) -> None:
 
 
 def mode_of(app) -> str:
-    return app.query_one(ContextBar).plain.split("  ")[0]
+    badges = app.screen_stack[0].query(ModeBadge)
+    return badges.first().mode if badges else ""
 
 
 def test_alternar_persiste_solo_el_modo_y_se_hereda_al_reabrir(tmp_path):
@@ -60,11 +63,11 @@ def test_alternar_persiste_solo_el_modo_y_se_hereda_al_reabrir(tmp_path):
         async with app.run_test(size=SIZE) as pilot:
             ed = await open_conn(app, pilot, text="select 1;")
             ed.focus()
-            assert ed.vim is None and "--" not in app.query_one(ContextBar).plain
+            assert ed.vim is None and mode_of(app) == ""
             await pilot.press("alt+v")
             await settle(app, pilot)
             assert ed.vim is not None and ed.text == "select 1;"
-            assert mode_of(app) == "-- NORMAL --"
+            assert mode_of(app) == "NORMAL"
             saved = (cfg / "theme.toml").read_text()
             assert saved.startswith(original)
             assert tomllib.loads(saved)["editor"] == {"mode": "vim"}
@@ -101,13 +104,13 @@ def test_theme_toml_invalido_no_rompe_y_el_modo_vale_solo_la_sesion(tmp_path):
 def test_insert_operadores_y_deshacer_se_reflejan_en_el_textarea(tmp_path):
     async def body(app, pilot, ed):
         await keys(pilot, "ihola ")
-        assert ed.text == "hola select dos;\nborrar;" and mode_of(app) == "-- INSERT --"
+        assert ed.text == "hola select dos;\nborrar;" and mode_of(app) == "INSERT"
         await pilot.press("delete")
         await settle(app, pilot)
-        assert ed.text == "hola elect dos;\nborrar;" and mode_of(app) == "-- INSERT --"
+        assert ed.text == "hola elect dos;\nborrar;" and mode_of(app) == "INSERT"
         await keys(pilot, "s")
         await pilot.press("escape")
-        assert mode_of(app) == "-- NORMAL --" and ed.cursor_location == (0, 5)
+        assert mode_of(app) == "NORMAL" and ed.cursor_location == (0, 5)
         await pilot.press("ctrl+d", "ctrl+k")
         assert ed.text == "hola select dos;\nborrar;"
         await keys(pilot, "0dwj")
@@ -259,3 +262,37 @@ def test_w_guarda_la_sesion_y_q_confirma_si_hay_cambios(tmp_path):
         assert app.active_editor().vim is not None
 
     scenario(tmp_path, body, text="select 1;")
+
+
+def test_el_modo_vive_en_el_pie_junto_a_palette_con_contraste_y_sin_saltos(tmp_path):
+    async def go():
+        cfg = vim_config(tmp_path, '[editor]\nmode = "vim"\n')
+        app = make_app(tmp_path, config_path=cfg)
+        async with app.run_test(size=(60, 30)) as pilot:
+            ed = await open_conn(app, pilot, text="select 1;")
+            ed.focus()
+            await settle(app, pilot)
+
+            def look() -> tuple:
+                screen = app.screen_stack[0]
+                badge = screen.query_one(ModeBadge)
+                palette = screen.query_one("FooterKey.-command-palette")
+                colors = badge.styles.color, badge.styles.background
+                assert T.contrast(*colors) >= 4.5, (badge.mode, colors)
+                assert "NORMAL" not in app.query_one(ContextBar).plain
+                return badge.region, palette.region
+
+            badge, palette = look()
+            assert (badge.right, badge.y) == (palette.x, 29) and palette.right <= 60
+            seen = [mode_of(app)]
+            for keys_pressed in (("i",), ("escape", "v"), ("escape", "V"), ("escape", "R")):
+                await pilot.press(*keys_pressed)
+                await settle(app, pilot)
+                assert look() == (badge, palette)
+                seen.append(mode_of(app))
+            assert seen == ["NORMAL", "INSERT", "VISUAL", "V-LINE", "REPLACE"]
+            await pilot.press("escape", "alt+v")
+            await settle(app, pilot)
+            assert ed.vim is None and mode_of(app) == ""
+
+    run(go())

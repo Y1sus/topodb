@@ -182,8 +182,10 @@ Hoy solo se copia una celda, una fila o una columna. Falta seleccionar un conjun
 - Selección grande no congela la interfaz; el portapapeles bajo tmux recibe el texto (eval real).
 - Orden de entrega: primero rectángulo, filas, columnas, `ctrl+c` y formato por defecto; luego no contiguas, agregados, filtrar y operaciones sobre la selección.
 
-## P8. Indicador del modo vim abajo a la derecha (pedido por Jesús, próxima sesión)
-Hoy `-- NORMAL --` sale a la izquierda de la barra de contexto, sobre el editor. Moverlo a la esquina inferior derecha, en la barra de teclas, justo a la izquierda de `^p palette`.
+## P8. Indicador del modo vim abajo a la derecha (pedido por Jesús)
+**Estado: HECHO (2026-11-26)** (`vim_footer.py`; `test_tui_vim.py` y el caso real `test_tui_flows_vim`). Sin tocar el tema: usa variables que ya existían.
+
+Pedido original: mover el modo de la barra de contexto a la esquina inferior derecha, justo a la izquierda de `^p palette`.
 
 - Solo en modo vim; en modo normal no ocupa espacio. Muestra NORMAL, INSERT, VISUAL, V-LINE, REPLACE y la línea `:` o el aviso corto que hoy comparta ese sitio.
 - Color por modo (con los colores del tema, contraste 4.5:1), ancho fijo para que el pie no se mueva al cambiar de modo.

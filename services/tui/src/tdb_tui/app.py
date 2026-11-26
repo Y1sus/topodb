@@ -52,7 +52,7 @@ from textual.message import Message
 from textual.notifications import Notification, Notify
 from textual.screen import Screen
 from textual.timer import Timer
-from textual.widgets import Footer, Static, TabbedContent, TabPane, Tree
+from textual.widgets import Static, TabbedContent, TabPane, Tree
 from textual.widgets._tabbed_content import ContentTab
 from textual.widgets._tabs import Underline
 from textual.widgets._toast import ToastRack
@@ -156,6 +156,7 @@ from tdb_tui.theme import (
 from tdb_tui.theme_screen import ThemeModal
 from tdb_tui.ui import muted as muted_style
 from tdb_tui.vim_actions import VimActions
+from tdb_tui.vim_footer import StatusFooter
 from tdb_tui.widgets import (
     ConnectionTree,
     NodeData,
@@ -453,7 +454,7 @@ class TdbApp(
                     yield Splitter(KIND_DATA, vertical=True, id="split-data")
                     yield DataPanel(id="data-panel")
         yield StatusBar(id="status")
-        yield Footer()
+        yield StatusFooter()
         yield CompletionPopup(id="completion")
 
     async def on_mount(self) -> None:
@@ -1015,8 +1016,10 @@ class TdbApp(
         ed = self.active_editor()
         conn = self.connection((ed.conn_id if ed else None) or self.current_conn)
         mode = ed.vim.label if ed is not None and ed.vim is not None else ""
+        for footer in self.screen_stack[0].query(StatusFooter):
+            footer.show_mode(mode)
         if conn is None:
-            bar.show(BarInfo(muted=self.rich_color("tdb-muted") or "dim", mode=mode))
+            bar.show(BarInfo(muted=self.rich_color("tdb-muted") or "dim"))
             return
         env, policy = self._env_of(conn)
         badge_bg, badge_fg = self.env_badge(env, policy)
@@ -1036,7 +1039,6 @@ class TdbApp(
                 database=self.database_of(conn.id),
                 connected=session is not None,
                 read_only=read_only,
-                mode=mode,
             )
         )
 

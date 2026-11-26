@@ -28,11 +28,10 @@ class BarInfo:
     database: str | None = None
     connected: bool = False
     read_only: bool = False
-    mode: str = ""
 
 
 class ContextBar(Static):
-    """Una línea: modo vim, conexión, ambiente, base ▾ (abre el selector), Tx y read_only."""
+    """Una línea: conexión, ambiente, base ▾ (abre el selector), Tx y read_only."""
 
     DEFAULT_CSS = """
     ContextBar { height: 1; padding: 0 1; background: $panel; color: $text; }
@@ -68,9 +67,6 @@ class ContextBar(Static):
 def render_bar(info: BarInfo) -> tuple[Text, list[tuple[int, int, str]]]:
     text = Text(no_wrap=True, overflow="ellipsis")
     zones: list[tuple[int, int, str]] = []
-    if info.mode:
-        text.append(info.mode, style="bold")
-        text.append("  ")
     if not info.connection:
         text.append("sin conexión", style=info.muted)
         return text, zones

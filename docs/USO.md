@@ -266,7 +266,7 @@ mode = "vim"   # "normal" (por defecto) o "vim"
 
 Al alternar solo se reescribe esa clave. Si `theme.toml` es inválido, o usa la forma `editor = { mode = ... }`, el cambio vale solo para esa sesión y se avisa.
 
-La barra sobre el editor muestra `-- NORMAL --`, `-- INSERT --`, `-- VISUAL --`, `-- VISUAL LINE --`, `-- REPLACE --` o `-- COMMAND --`. La línea `:`, `/` o `?`, el comando pendiente y la grabación de macros salen en el borde inferior del editor.
+Abajo a la derecha, junto a `^p palette`, un indicador dice `NORMAL`, `INSERT`, `VISUAL`, `V-LINE`, `REPLACE` o `COMMAND`, con un color por modo y ancho fijo; en modo de editor normal no aparece. La línea `:`, `/` o `?`, el comando pendiente y la grabación de macros salen en el borde inferior del editor.
 
 **Teclas que cambian** (con el foco en el editor):
 
