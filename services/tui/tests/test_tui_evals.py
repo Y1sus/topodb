@@ -176,4 +176,6 @@ def test_eval_fase5_es_determinista():
 
 @pytest.mark.timing
 def test_eval_autocompletado_nunca_bloquea_el_bucle_mas_de_50_ms():
-    check(MOD.run_completion_stall())
+    cases = MOD.run_completion_stall()
+    failed = [n for n, ok in cases if not ok]
+    assert failed == [], f"bloqueo medido: {MOD.STATS['completion_stall_ms']} ms"

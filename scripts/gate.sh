@@ -42,7 +42,7 @@ if [[ $MODE == "changed" ]]; then
   while IFS= read -r f; do
     [[ -z "$f" ]] && continue
     case "$f" in
-      contracts/*|pyproject.toml|uv.lock|scripts/gate.sh|.pre-commit-config.yaml) all=1 ;;
+      contracts/*|pyproject.toml|uv.lock|conftest.py|scripts/gate.sh|.pre-commit-config.yaml) all=1 ;;
       services/*/*) svc="${f#services/}"; svc="${svc%%/*}"
         want="$want $(dependents "$svc")" ;;
       scripts/evals/pipeline/*) targets+=("scripts/evals/pipeline") ;;

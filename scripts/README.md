@@ -17,6 +17,12 @@ TDB_FAKE_LAG=0.3 TDB_TEST_SCALE=3 uv run pytest -q -n 8 --timeout=40 services/tu
 
 `settle` ya espera la ejecución en curso, salvo que la prueba la retenga (`latency`, `batch`, `hold_at`, `pause_at`); en ese caso la prueba espera su condición con `wait_for`.
 
+**Pruebas de tiempo (`-m timing`).** El `conftest.py` raíz congela el montón de Python mientras miden: la puerta carga todo el repo en un proceso y una recolección de basura dura decenas de ms (con Python 3.14.4, la versión del runner de Ubuntu, 47 a 63 ms contra un tope de 50). No hay que repetirlo en cada prueba. Un fallo que solo ocurre en Actions se reproduce con su versión de Python, sin tocar `.venv`:
+
+```bash
+UV_PROJECT_ENVIRONMENT=/tmp/tdb-ci uv run --python 3.14.4 pytest -q -m timing -o addopts="--disable-socket"
+```
+
 ## Escaneo de datos reales
 
 `python3 scripts/scan_sensitive.py` toma hosts, usuarios, bases, nombres y llaves de los XML de DataGrip y de `~/.config/tdb/connections.toml`, los busca en lo que está en stage (`--tracked`: en todo lo versionado) e imprime solo archivo y conteo. Sale con 1 si hay coincidencias y con 2 si no encontró fuentes. Los falsos positivos propios de tu máquina van en `.git/info/scan-ignore`, uno por línea. Correrlo antes de cada commit.

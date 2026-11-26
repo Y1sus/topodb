@@ -1,5 +1,6 @@
 # Autor: Jesús Montalvo | jmontalvo_m@outlook.com
 # La puerta elige bien qué probar y no usa nada que falte en el bash 3.2 de macOS.
+import gc
 import os
 import re
 import subprocess
@@ -73,3 +74,8 @@ def test_sin_cambios_con_pruebas_solo_pasa_lint(tmp_path):
 def test_el_ci_da_margen_a_las_maquinas_lentas():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "PYTEST_TIMEOUT:" in ci and "TDB_TEST_SCALE:" in ci
+
+
+@pytest.mark.timing
+def test_las_pruebas_de_tiempo_miden_con_el_monton_congelado():
+    assert gc.get_freeze_count() > 0
