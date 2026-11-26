@@ -391,7 +391,7 @@ class ConnOps:
                     "Reconectar",
                     f"{conn.name} tiene una sesión abierta y cambiaste host, puerto, túnel, TLS, "
                     "usuario o ambiente. Al guardar se cierra la sesión y se vuelve a conectar "
-                    "con los datos nuevos.",
+                    "con los datos nuevos. " + self.pending_warning(conn.id),  # type: ignore[attr-defined]
                     "Guardar y reconectar",
                     "Cancelar",
                 ),
@@ -634,6 +634,8 @@ class ConnOps:
             lines.append("Tiene una sesión abierta: se cierra.")
             if session.in_transaction:
                 lines.append("Su transacción abierta se descarta.")
+        if lost := self.pending_warning(conn.id):  # type: ignore[attr-defined]
+            lines.append(lost)
         consoles = len(self._consoles_of(conn.id))
         if consoles:
             lines.append(f"{consoles} consola(s) abierta(s) de esta conexión se cierran.")

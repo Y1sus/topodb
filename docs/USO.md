@@ -186,9 +186,11 @@ Las celdas con cambio y las filas nuevas salen en color de aviso; las filas marc
 
 **Cancelar el envío.** `esc` mientras se aplican los cambios cancela en el servidor, que hace rollback: «Ediciones canceladas, nada se aplicó. Los cambios siguen pendientes.» Si el envío ya terminó, no hace nada. Cerrar la vista previa o la confirmación tampoco los descarta.
 
-**Pendientes que sobreviven al reinicio.** Se guardan en `session.toml` (0600, los valores nuevos en claro). Al reabrir, la pestaña queda en «Cargar datos»; al cargarla se reaplican con el aviso «N cambios pendientes recuperados en …». Se descartan, con aviso, los de filas que ya no aparecen en la página cargada, con clave repetida o cuyo valor original cambió, y todos si la tabla dejó de ser editable. **No se guardan** en ambientes de producción, con `restore = false` ni cuando un valor no se puede guardar sin perder su tipo; salir (`ctrl+q`) no pide confirmar por cambios pendientes, así que en esos casos se pierden. Cerrar una pestaña restaurada antes de cargarla también los descarta sin preguntar.
+**Pendientes que sobreviven al reinicio.** Se guardan en `session.toml` (0600, los valores nuevos en claro). Al reabrir, la pestaña queda en «Cargar datos»; al cargarla se reaplican con el aviso «N cambios pendientes recuperados en …». Se descartan, con aviso, los de filas que ya no aparecen en la página cargada, con clave repetida o cuyo valor original cambió, y todos si la tabla dejó de ser editable. **No se guardan** en ambientes de producción, con `restore = false` ni cuando un valor no se puede guardar sin perder su tipo; en esos casos salir (`ctrl+q`) pide confirmar antes de perderlos. Cerrar una pestaña restaurada antes de cargarla también pregunta.
 
 Límites: no hay edición por lotes ni de columnas de otra tabla (JOIN).
+
+Si una acción va a cerrar una pestaña con cambios pendientes (cerrarla, desconectar, vaciar o eliminar la tabla, cambiar de base en PostgreSQL, editar o borrar la conexión), topodb pregunta antes. Declinar no hace nada.
 
 ## Ejecutar consultas
 

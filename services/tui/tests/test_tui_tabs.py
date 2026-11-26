@@ -125,9 +125,9 @@ def test_desborde_de_pestanas_de_datos_muestra_la_activa_y_marca_los_lados():
             await pilot.pause()
             text = bar.render().plain
             assert text.startswith("‹") and "tabla_7" in text and bar.first > 0
-            assert {z[2] for z in bar.zones} <= set(range(bar.first, 8)) and 7 in {
-                z[2] for z in bar.zones
-            }
+            shown = {z[2] for z in bar.zones if z[0] > 0}
+            assert shown <= set(range(bar.first, 8)) and 7 in shown
+            assert (0, 1, bar.first - 1, False) in bar.zones  # `‹` lleva a la oculta anterior
             bar.set_tabs(infos, 0)
             await pilot.pause()
             assert "›" in bar.render().plain.splitlines()[0] and bar.first == 0

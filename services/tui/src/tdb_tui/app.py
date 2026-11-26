@@ -1851,14 +1851,17 @@ class TdbApp(
                 self.refresh_status()
                 self.notify(f"Base activa: {name}")
 
-            self._bg(
-                lambda: session.use_database(name),
-                ok,
-                lambda e: self.notify(
-                    f"No se pudo cambiar de base: {describe_error(e)}", severity="error"
-                ),
-                name="use-db",
-            )
+            def switch() -> None:
+                self._bg(
+                    lambda: session.use_database(name),
+                    ok,
+                    lambda e: self.notify(
+                        f"No se pudo cambiar de base: {describe_error(e)}", severity="error"
+                    ),
+                    name="use-db",
+                )
+
+            self.confirm_db_change(conn_id, switch)
 
         self._bg(
             session.list_databases,
@@ -2616,13 +2619,26 @@ class TdbApp(
                 severity="warning",
             )
             return
+        applying = self.applying_tab()
+        if applying is not None and applying.conn_id == conn_id:
+            self.notify(
+                "Se están enviando cambios: espera o cancélalos (esc) antes de desconectar",
+                severity="warning",
+            )
+            return
+        risks = []
         if session.in_transaction:
+            risks.append(f"{conn.name} tiene una transacción abierta que se descartará.")
+        if lost := self.pending_warning(conn_id):
+            risks.append(lost)
+        if risks:
             self.push_screen(
                 ChoiceModal(
                     "Desconectar",
-                    f"{conn.name} tiene una transacción abierta que se descartará.",
+                    " ".join(risks),
                     "Desconectar",
                     "Cancelar",
+                    danger=True,
                 ),
                 lambda yes: (
                     self._disconnect_now(conn_id)

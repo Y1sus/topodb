@@ -652,3 +652,31 @@ def test_filtro_que_la_sesion_rechaza_con_valueerror_se_avisa_sin_quedar_cargand
             assert len(panel.current.rows) == 200  # conserva lo anterior
 
     run(go())
+
+
+def test_clic_en_las_marcas_alcanza_las_pestanas_que_no_caben(tmp_path):
+    async def go():
+        app = mk(tmp_path)
+        async with app.run_test(size=(140, 40)) as pilot:
+            await ready(app, pilot)
+            for i in range(9):
+                app.open_table("loc", "app", f"tabla_larga_{i}", False)
+                await settle_data(app, pilot)
+            panel = app.data_panel
+            bar = panel.query_one(DataTabBar)
+            seen = {panel.active}
+            for mark in ("‹", "›"):
+                for _ in range(len(panel.tabs)):
+                    await pilot.pause()
+                    line = bar.render().plain.split("\n")[0]
+                    if mark not in line:
+                        break
+                    before = panel.active
+                    await pilot.click(DataTabBar, offset=(line.index(mark), 0))
+                    await settle_data(app, pilot)
+                    assert panel.active != before
+                    seen.add(panel.active)
+                assert mark not in bar.render().plain.split("\n")[0]
+            assert {0, len(panel.tabs) - 1} <= seen
+
+    run(go())

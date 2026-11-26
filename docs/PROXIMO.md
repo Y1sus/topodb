@@ -17,8 +17,8 @@ Orden propuesto tras cerrar 7.3. Cada paso lleva pruebas de puerta, evals y eval
 
 **4. Hallazgos del pase de Docker sin atender.**
 - Intermitentes: `test_tui_table_rapid_loads_are_serialized[postgresql]` (3 fallos y 1 verde, sin detalle) y `rotated_stored_password[mariadb]` (1 fallo).
-- Pestañas de datos: a 140 columnas la pestaña que no cabe no se alcanza con clic (`‹` no responde), solo con `ctrl+pageup`.
-- Desconectar, borrar una tabla o cambiar de base en PostgreSQL cierra pestañas con cambios pendientes sin preguntar.
+- RESUELTO (2026-11-26): clic en `‹` y `›` activa la pestaña oculta de ese lado.
+- RESUELTO (2026-11-26): desconectar, vaciar o eliminar una tabla, cambiar de base en PostgreSQL y editar o borrar la conexión preguntan antes de perder cambios pendientes (`test_tui_pending_close.py`).
 
 **5. Siguientes mejoras:** P8 (indicador del modo vim abajo a la derecha) y P7 (selección múltiple y copiar con formato). El tema no se toca (decidido por Jesús, 2026-11-26).
 
@@ -150,7 +150,7 @@ Hoy solo se importan conexiones; hay que poder crear, editar, duplicar y elimina
 - Cuadrículas en modo vim: movimiento, `y`/`yy`, `s` ordenar, `i a enter u dd o` en datos.
 - Árbol ocultable: icono `⇤` en su cabecera, menú, paleta y `ctrl+b`; tira `⇥` para mostrarlo; se recuerda en `layout.toml`.
 - Arreglados: `alt+shift+r` bajo tmux (llegaba como `alt+R`); pendientes del grid que se perdían sin preguntar al salir (producción, `restore = false`) o al cerrar una pestaña sin cargar; `theme.toml` inválido reactivaba `restore`.
-- **Pendiente:** probar a mano `alt+h/j/k/l`, `alt+shift+r` y los clics en `⇤`/`⇥` en kitty+tmux; preguntar por pendientes también al desconectar, borrar tabla o cambiar de base en PostgreSQL.
+- **Pendiente:** probar a mano `alt+h/j/k/l`, `alt+shift+r` y los clics en `⇤`/`⇥` en kitty+tmux.
 
 **Temas (HECHO en el stage, 2026-11-25; cerrado, no se tocan más).** El contenido se pintaba con el escalón claro de Textual (mocha `#313244` en lugar de `#1e1e2e`): ahora cada tema usa su fondo original, con árbol más oscuro. Sintaxis propia en Dracula, Tokyo Night, Nord y Gruvbox, y números SQL con su color.
 

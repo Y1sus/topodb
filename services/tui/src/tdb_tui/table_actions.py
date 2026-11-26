@@ -552,19 +552,54 @@ class TableActions:
         if not panel.tabs:
             self._hide_data_panel()
 
+    def tabs_of(
+        self, conn_id: str, table: str | None = None, database: Any = ...
+    ) -> list[TableTab]:
+        """Pestañas de datos de una conexión, o solo las de una de sus tablas."""
+        found = [t for t in self.data_panel.tabs if t.conn_id == conn_id]
+        if table is None:
+            return found
+        return [t for t in found if t.table == table and database in (..., t.database)]
+
     def close_tabs_of(self, conn_id: str, table: str | None = None, database: Any = ...) -> None:
-        """Cierra las pestañas de datos de una conexión (o de una tabla) sin avisar una a una."""
+        """Cierra las pestañas de datos de una conexión (o de una tabla) sin avisar una a una.
+
+        Quien la llama por una acción del usuario pregunta antes con `pending_warning`.
+        """
         panel = self.data_panel
+        doomed = self.tabs_of(conn_id, table, database)
         for i in reversed(range(len(panel.tabs))):
-            t = panel.tabs[i]
-            same_table = table is None or (
-                t.table == table and (database is ... or t.database == database)
-            )
-            if t.conn_id == conn_id and same_table:
-                t.generation += 1
+            if any(panel.tabs[i] is t for t in doomed):
+                panel.tabs[i].generation += 1
                 panel.close(i)
         if not panel.tabs and panel.display:
             self._hide_data_panel()
+
+    def pending_warning(self, conn_id: str, table: str | None = None, database: Any = ...) -> str:
+        """Aviso de los cambios sin enviar que se perderían al cerrar esas pestañas, o vacío."""
+        lost = [
+            t.title
+            for t in self.tabs_of(conn_id, table, database)
+            if not t.edits.empty or t.restored_pending
+        ]
+        return f"Se perderán los cambios pendientes de {', '.join(lost)}." if lost else ""
+
+    def confirm_db_change(self, conn_id: str, proceed: Callable[[], None]) -> None:
+        """PostgreSQL ve una base por conexión: cambiarla cierra sus pestañas de datos."""
+        warning = self.pending_warning(conn_id) if self._is_pg(conn_id) else ""
+        if not warning:
+            proceed()
+            return
+
+        def answer(yes: Any) -> None:
+            if yes:
+                proceed()
+            else:
+                self.notify("Cambio de base cancelado", severity="warning")  # type: ignore[attr-defined]
+
+        self.push_screen(  # type: ignore[attr-defined]
+            ChoiceModal("Cambiar de base", warning, "Cambiar", "Cancelar", danger=True), answer
+        )
 
     def _data_menu(self, x: int, y: int) -> None:
         panel = self.data_panel
@@ -666,15 +701,18 @@ class TableActions:
             self.refresh_status()  # type: ignore[attr-defined]
             self.notify(f"Base activa: {name}")  # type: ignore[attr-defined]
 
-        self.loads.submit(  # type: ignore[attr-defined]
-            data.conn_id,
-            ("use", name),
-            lambda: session.use_database(name),
-            ok,
-            lambda e: self.notify(  # type: ignore[attr-defined]
-                f"No se pudo cambiar de base: {describe_error(e)}", severity="error"
-            ),
-        )
+        def switch() -> None:
+            self.loads.submit(  # type: ignore[attr-defined]
+                data.conn_id,
+                ("use", name),
+                lambda: session.use_database(name),
+                ok,
+                lambda e: self.notify(  # type: ignore[attr-defined]
+                    f"No se pudo cambiar de base: {describe_error(e)}", severity="error"
+                ),
+            )
+
+        self.confirm_db_change(data.conn_id, switch)
 
     def _title_of(self, data: NodeData) -> str:
         return f"{data.database}.{data.name}" if data.database else data.name
@@ -784,6 +822,8 @@ class TableActions:
             what = f"Se eliminará la vista {title}."
         else:
             what = f"Se eliminará la tabla {title} con todos sus datos."
+        if lost := self.pending_warning(data.conn_id, data.name, data.database):
+            what = f"{what} {lost}"
 
         def go(yes: Any) -> None:
             if not yes:
@@ -829,6 +869,8 @@ class TableActions:
                 idx = panel.find((data.conn_id, data.database, data.name))
                 if idx is not None:
                     panel.tabs[idx].total = None
+                    panel.tabs[idx].edits.clear()
+                    panel.tabs[idx].restored_pending = ""
                     self._load_page(panel.tabs[idx], 0)
             else:
                 self.notify(f"{title} eliminada")  # type: ignore[attr-defined]

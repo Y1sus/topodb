@@ -51,7 +51,7 @@ class DataTabBar(Widget):
     """Dos líneas: pestañas ` icono título × ` y el subrayado del ambiente bajo la activa.
 
     Clic activa y clic en × cierra. Con muchas pestañas se desplaza para mostrar la activa y
-    marca `‹` y `›` cuando hay más fuera de vista.
+    marca `‹` y `›` cuando hay más fuera de vista; clic en la marca activa la siguiente oculta.
     """
 
     DEFAULT_CSS = """
@@ -144,6 +144,7 @@ class DataTabBar(Widget):
         if self.first:
             top.append("‹", style=muted(self))
             low.append(" ")
+            self.zones.append((0, 1, self.first - 1, False))
         for index, body, col in placed:
             on = index == self.active
             cell = body.copy()
@@ -160,6 +161,8 @@ class DataTabBar(Widget):
             self.zones.append((end - close - 2, end, index, True))
         if placed and placed[-1][0] < len(self.infos) - 1:
             top.pad_right(max(width - top.cell_len - 1, 0))
+            at = top.cell_len
+            self.zones.append((at, at + 1, placed[-1][0] + 1, False))
             top.append("›", style=muted(self))
         top.append("\n")
         return top + low
