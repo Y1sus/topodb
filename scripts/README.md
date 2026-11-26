@@ -5,6 +5,10 @@ Orquestación: correr pruebas de puerta, evals, levantar Docker de evals.
 
 - `gate.sh`: puerta de commit (`ruff check`, `ruff format --check`, `pytest -n auto`). Pruebas sin red, 2 s máximo por prueba; en paralelo con `pytest-xdist` tarda unos 9 s. `gate.sh --full` (el hook `pre-push` y `scripts/nightly.sh`) añade todos los trozos de los evals aleatorios y las pruebas marcadas `timing` (miden tiempo real, así que corren solas al final); el commit usa una muestra fija de los evals aleatorios y deja las `timing` para el `pre-push`. `scripts/nightly.sh` corre la puerta completa y `run_evals.sh --full`: lo programas tú con cron o un timer de systemd.
 
+## Máquinas lentas y CI
+
+La puerta usa 8 trabajadores, o tantos como núcleos si son menos (`TDB_GATE_WORKERS` manda). En el CI (`.github/workflows/ci.yml`) los runners tienen de 2 a 4 núcleos, así que se alargan los topes: `PYTEST_TIMEOUT=60` (por prueba) y `TDB_TEST_SCALE=6` (esperas de las pruebas de la tui). `gate.sh` e `install_check.sh` deben correr en el bash 3.2 de macOS (`test_gate_portability.py`). Para imitar el runner: `TDB_GATE_WORKERS=2 PYTEST_TIMEOUT=60 TDB_TEST_SCALE=6 taskset -c 0,1 scripts/gate.sh --full` (unos 8 minutos).
+
 ## Escaneo de datos reales
 
 `python3 scripts/scan_sensitive.py` toma hosts, usuarios, bases, nombres y llaves de los XML de DataGrip y de `~/.config/tdb/connections.toml`, los busca en lo que está en stage (`--tracked`: en todo lo versionado) e imprime solo archivo y conteo. Sale con 1 si hay coincidencias y con 2 si no encontró fuentes. Los falsos positivos propios de tu máquina van en `.git/info/scan-ignore`, uno por línea. Correrlo antes de cada commit.

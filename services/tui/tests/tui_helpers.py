@@ -87,6 +87,8 @@ def make_app(tmp_path: Path, factory: FakeFactory | None = None, **kwargs: Any) 
 
 
 WAITS_ON_MODAL = ("execute", "export-all")
+# Multiplica los topes de espera en máquinas lentas (CI). Solo alarga cuánto se espera un fallo.
+SCALE = float(os.environ.get("TDB_TEST_SCALE", "1"))
 
 
 def _busy(app: TdbApp) -> bool:
@@ -98,7 +100,7 @@ def _busy(app: TdbApp) -> bool:
 
 async def settle(app: TdbApp, pilot, timeout: float = 1.5) -> None:
     """Espera a que terminen los workers y se vacíe la cola de mensajes."""
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + timeout * SCALE
     for _ in range(2):
         await pilot.pause()
         while _busy(app):
@@ -109,7 +111,7 @@ async def settle(app: TdbApp, pilot, timeout: float = 1.5) -> None:
 
 
 async def wait_for(cond, pilot, timeout: float = 1.5) -> None:
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + timeout * SCALE
     while not cond():
         if time.monotonic() > deadline:
             raise TimeoutError("condición no cumplida")

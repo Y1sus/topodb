@@ -12,6 +12,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # Runners compartidos de pocos núcleos: los topes locales (5 s por prueba, esperas de 1,5 s)
+      # están medidos para una máquina de desarrollo y aquí fallan por lentitud, no por errores.
+      PYTEST_TIMEOUT: "60"
+      TDB_TEST_SCALE: "6"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
