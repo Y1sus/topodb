@@ -9,6 +9,14 @@ Orquestación: correr pruebas de puerta, evals, levantar Docker de evals.
 
 La puerta usa 8 trabajadores, o tantos como núcleos si son menos (`TDB_GATE_WORKERS` manda). En el CI (`.github/workflows/ci.yml`) los runners tienen de 2 a 4 núcleos, así que se alargan los topes: `PYTEST_TIMEOUT=60` (por prueba) y `TDB_TEST_SCALE=6` (esperas de las pruebas de la tui). `gate.sh` e `install_check.sh` deben correr en el bash 3.2 de macOS (`test_gate_portability.py`). Para imitar el runner: `TDB_GATE_WORKERS=2 PYTEST_TIMEOUT=60 TDB_TEST_SCALE=6 taskset -c 0,1 scripts/gate.sh --full` (unos 8 minutos).
 
+Las carreras entre una prueba de la tui y la sesión falsa (que ejecuta en un hilo propio) se destapan retrasando ese hilo. Antes de culpar a la lentitud de una máquina, correr:
+
+```bash
+TDB_FAKE_LAG=0.3 TDB_TEST_SCALE=3 uv run pytest -q -n 8 --timeout=40 services/tui
+```
+
+`settle` ya espera la ejecución en curso, salvo que la prueba la retenga (`latency`, `batch`, `hold_at`, `pause_at`); en ese caso la prueba espera su condición con `wait_for`.
+
 ## Escaneo de datos reales
 
 `python3 scripts/scan_sensitive.py` toma hosts, usuarios, bases, nombres y llaves de los XML de DataGrip y de `~/.config/tdb/connections.toml`, los busca en lo que está en stage (`--tracked`: en todo lo versionado) e imprime solo archivo y conteo. Sale con 1 si hay coincidencias y con 2 si no encontró fuentes. Los falsos positivos propios de tu máquina van en `.git/info/scan-ignore`, uno por línea. Correrlo antes de cada commit.

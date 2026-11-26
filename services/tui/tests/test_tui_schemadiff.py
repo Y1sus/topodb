@@ -7,6 +7,7 @@ from tdb_contracts import ColumnSchema, Engine, SchemaSnapshot, TableSchema
 from tdb_tui.diff_screen import SchemaDiffScreen, SchemaPickModal
 from textual.widgets import Input, Select
 from tui_helpers import (
+    SCALE,
     SIZE,
     make_app,
     notices,
@@ -181,7 +182,7 @@ def test_error_al_leer_un_esquema_notifica(tmp_path):
 
 def test_los_snapshots_no_bloquean_la_ui(tmp_path):
     async def go():
-        f = FakeFactory(session_opts={"meta_delay": 0.8})
+        f = FakeFactory(session_opts={"meta_delay": 0.8 * SCALE})
         cfg = write_config(tmp_path / "cfg2", TWO_MYSQL, POLICIES)
         app = make_app(tmp_path, f, config_path=cfg)
         async with app.run_test(size=SIZE) as pilot:
@@ -190,7 +191,7 @@ def test_los_snapshots_no_bloquean_la_ui(tmp_path):
             t0 = time.perf_counter()
             await pilot.click("#sd-ok")
             await pilot.pause()
-            assert time.perf_counter() - t0 < 0.6
+            assert time.perf_counter() - t0 < 0.6 * SCALE  # menos de lo que tarda un esquema
             assert any("Leyendo los esquemas" in m for m in notices(app))
             await wait_for(lambda: any("Sin diferencias" in m for m in notices(app)), pilot, 3)
 

@@ -7,7 +7,7 @@ from fake_session import FakeFactory
 from tdb_contracts import Engine
 from tdb_session import SessionBusy
 from tdb_tui.autocomplete import SessionCatalog
-from tui_helpers import SIZE, make_app, notices, open_conn, run, settle, wait_for
+from tui_helpers import SCALE, SIZE, make_app, notices, open_conn, run, settle, wait_for
 
 
 class Manual:
@@ -299,14 +299,14 @@ def test_sin_sesion_solo_palabras_clave(tmp_path):
 
 def test_la_ui_no_espera_la_carga_del_catalogo(tmp_path):
     async def go():
-        f = FakeFactory(session_opts={"meta_delay": 0.6})
+        f = FakeFactory(session_opts={"meta_delay": 0.6 * SCALE})
         app = make_app(tmp_path, f)
         async with app.run_test(size=SIZE) as pilot:
             await setup(app, pilot, "select * from us")
             t0 = time.perf_counter()
             await pilot.press("ctrl+space")
             await pilot.pause()
-            assert time.perf_counter() - t0 < 0.3
+            assert time.perf_counter() - t0 < 0.3 * SCALE  # la mitad de lo que tarda la carga
             assert not app.completion.is_open
             assert any("Cargando metadatos" in m for m in notices(app))
             await wait_for(lambda: app.completion.is_open, pilot, 3)

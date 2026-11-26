@@ -2,6 +2,7 @@
 # FakeSession y fábrica falsa que cumplen el Protocol de tdb_session.api, en memoria y sin red.
 from __future__ import annotations
 
+import os
 import re
 import threading
 import time
@@ -107,6 +108,10 @@ def split_statements(script: str, lo: int = 0, hi: int | None = None) -> list[St
             out.append(Statement(text=text, kind=kind, start=start, end=start + len(text)))
         pos = end
     return out
+
+
+# Retrasa el final de cada ejecución: destapa las pruebas que no esperan a que termine.
+FAKE_LAG = float(os.environ.get("TDB_FAKE_LAG", "0"))
 
 
 class CursorClosed(Exception):
@@ -647,6 +652,7 @@ class FakeSession:
             self._running = False
             if self.state_ is SessionState.RUNNING:
                 self.state_ = SessionState.READY
+            time.sleep(FAKE_LAG)
             fin = RunFinished(handle.run_id, status, tuple(reports))
             handle._finished = fin
             handle._done.set()

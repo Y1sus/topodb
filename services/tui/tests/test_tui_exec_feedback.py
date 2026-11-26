@@ -20,6 +20,7 @@ from tui_helpers import (
     click_when_idle,
     gate_sample,
     make_app,
+    notices,
     open_conn,
     run,
     settle,
@@ -762,9 +763,15 @@ def test_avisos_rutinarios_no_salen_emergentes_pero_siguen_en_el_registro(tmp_pa
         async with app.run_test(size=SIZE) as pilot:
             ed, s = await prep(app, pilot, "select 1;")
             app.notifications_log.clear()
-            await run_and_wait(app, pilot)
+            # retenida: «Ejecutando…» solo se avisa si la ejecución no ha terminado ya
+            s.release.clear()
+            s.hold_at = 1
+            await pilot.press("f5")
+            await wait_for(lambda: "Ejecutando…" in notices(app), pilot)
+            s.release.set()
+            await wait_for(lambda: app.run_state is None, pilot)
+            await settle(app, pilot)
             log = [n.message for n in app.notifications_log]
-            assert "Ejecutando…" in log
             assert any(m.startswith("Ejecución completada") for m in log)
             assert any("filas cargadas" in m for m in log)
             shown = [n.message for n in app._notifications]

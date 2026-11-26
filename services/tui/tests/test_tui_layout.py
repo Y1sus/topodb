@@ -8,7 +8,7 @@ import pytest
 from fake_session import FakeFactory
 from tdb_tui import layout as L
 from tdb_tui.widgets import ConnectionTree
-from tui_helpers import SIZE, drag, make_app, notices, open_conn, run, settle
+from tui_helpers import SIZE, drag, make_app, notices, open_conn, run, settle, wait_for
 
 SIZES = [(60, 20), (80, 24), (120, 40), (200, 60), (60, 60), (200, 20)]
 
@@ -245,12 +245,16 @@ def test_layout_guardado_se_aplica_al_arrancar_y_se_reacota_en_pantalla_chica(tm
         L.save_layout(tmp_path / "state" / "layout.toml", L.LayoutState(60, 12, 90))
         app = make_app(tmp_path, FakeFactory())
         async with app.run_test(size=(60, 20)) as pilot:
-            await pilot.pause()
-            assert app.query_one("#sidebar").outer_size.width < 60
-            assert app.query_one("#center").size.width >= 1
+
+            def sidebar() -> int:
+                return app.query_one("#sidebar").outer_size.width
+
+            # el diseño se acota tras el refresco: se espera el resultado, no un solo ciclo
+            await wait_for(
+                lambda: 0 < sidebar() < 60 and app.query_one("#center").size.width, pilot
+            )
             await pilot.resize_terminal(200, 60)
-            await pilot.pause()
-            assert app.query_one("#sidebar").outer_size.width == 60
+            await wait_for(lambda: sidebar() == 60, pilot)
 
     run(go())
 

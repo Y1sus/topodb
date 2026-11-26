@@ -98,14 +98,32 @@ def _busy(app: TdbApp) -> bool:
     )
 
 
+def _running(app: TdbApp) -> bool:
+    """La sesión falsa ejecuta en un hilo que no es un worker: una ejecución en curso también es
+    trabajo pendiente, salvo que espere una confirmación o la prueba la retenga a propósito."""
+    run = app.run_state
+    if run is None or app._futures:
+        return False
+    session = app.sessions.get(run.conn_id)
+    if session is None:
+        return False
+    cancel = getattr(session, "cancel_event", None)
+    if cancel is not None and cancel.is_set():
+        return True  # cancelada: ya nada la retiene
+    release = getattr(session, "release", None)
+    paused = bool(getattr(session, "hold_at", None) or getattr(session, "pause_at", None))
+    slow = bool(getattr(session, "latency", 0) or getattr(session, "batch", 0))
+    return not (slow or (paused and not (release is not None and release.is_set())))
+
+
 async def settle(app: TdbApp, pilot, timeout: float = 1.5) -> None:
-    """Espera a que terminen los workers y se vacíe la cola de mensajes."""
+    """Espera a que terminen los workers y las ejecuciones y se vacíe la cola de mensajes."""
     deadline = time.monotonic() + timeout * SCALE
     for _ in range(2):
         await pilot.pause()
-        while _busy(app):
+        while _busy(app) or _running(app):
             if time.monotonic() > deadline:
-                raise TimeoutError("workers sin terminar")
+                raise TimeoutError("workers o ejecución sin terminar")
             await asyncio.sleep(0.005)
         await pilot.pause()
 
