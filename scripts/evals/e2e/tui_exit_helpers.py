@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import functools
 import logging
+import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
@@ -32,8 +33,15 @@ from tdb_session import open_session
 from tdb_tui.app import TdbApp
 from tdb_tui.clipboard import Clipboard
 from tdb_tunnel import make_tunnel
+from textual import events
 from textual.pilot import Pilot
 from textual.widgets import DataTable
+
+# La guarda de Pilot vive con las pruebas de la tui, que la usan igual.
+sys.path.append(str(Path(__file__).resolve().parents[3] / "services" / "tui" / "tests"))
+import pilot_guard  # noqa: E402
+
+pilot_guard.install()
 
 ENGINES = ("mysql", "mariadb", "postgresql")
 ENVS = ("local", "develop", "production")
@@ -272,6 +280,23 @@ def make_factory(
     return factory
 
 
+@dataclass(frozen=True)
+class LogMark:
+    """Punto del registro de avisos: la última entrada al marcar (el registro recorta a 200)."""
+
+    last: Any = None
+
+
+def notices_after(log: list[Any], mark: LogMark | None) -> list[Any]:
+    """Avisos posteriores a la marca; si la marcada ya se recortó, todo lo que queda lo es."""
+    if mark is None or mark.last is None:
+        return list(log)
+    for i in range(len(log) - 1, -1, -1):
+        if log[i] is mark.last:
+            return log[i + 1 :]
+    return list(log)
+
+
 @dataclass
 class Tui:
     app: TdbApp
@@ -299,17 +324,18 @@ class Tui:
     async def sleep(self, seconds: float) -> None:
         await self.pilot.pause(seconds)
 
-    def notices(self, since: int = 0, severity: str | None = None) -> list[str]:
+    def notices(self, since: LogMark | None = None, severity: str | None = None) -> list[str]:
         return [
             n.message
-            for n in self.app.notifications_log[since:]
+            for n in notices_after(self.app.notifications_log, since)
             if severity is None or n.severity == severity
         ]
 
-    def mark(self) -> int:
-        return len(self.app.notifications_log)
+    def mark(self) -> LogMark:
+        log = self.app.notifications_log
+        return LogMark(log[-1] if log else None)
 
-    async def notice(self, text: str, since: int = 0, timeout: float = 30.0) -> str:
+    async def notice(self, text: str, since: LogMark | None = None, timeout: float = 30.0) -> str:
         def find():
             return next((m for m in self.notices(since) if text in m), None)
 
@@ -410,7 +436,7 @@ class Tui:
         await self.wait_idle(timeout)
         return since
 
-    async def result_loaded(self, since: int, timeout: float = 30.0) -> None:
+    async def result_loaded(self, since: LogMark | None, timeout: float = 30.0) -> None:
         await self.notice("filas cargadas", since, timeout)
 
     def audit(self, allowed_errors: tuple[str, ...] = ()) -> dict[str, float]:
@@ -537,6 +563,28 @@ async def tui(
     finally:
         threading.excepthook = old_hook
         asyncio.get_running_loop().set_exception_handler(None)
+
+
+async def key_to_screen(t, key: str, limit: float = 2.0) -> float:
+    """Segundos desde que entra la tecla hasta que el cursor se mueve y se repinta.
+
+    No usa `Pilot.press`: además espera a que todo el proceso quede ocioso (hilos del driver
+    incluidos) y medía la actividad de fondo, no la respuesta a la tecla. Una tecla sin efecto
+    devuelve `limit` y rompe el umbral.
+    """
+    before = t.editor.cursor_location
+    painted = asyncio.Event()
+    start = time.perf_counter()
+    event = events.Key(key, None)
+    event.set_sender(t.app)
+    t.app._driver.send_message(event)
+    while t.editor.cursor_location == before:
+        if time.perf_counter() - start >= limit:
+            return limit
+        await asyncio.sleep(0.001)
+    t.app.call_after_refresh(painted.set)
+    await asyncio.wait_for(painted.wait(), limit)
+    return time.perf_counter() - start
 
 
 class Card:

@@ -14,6 +14,7 @@ import pytest
 
 pytest.importorskip("tdb_tui")
 import keyring.core  # noqa: E402
+from hang_watch import HangWatch  # noqa: E402
 from keyring import set_keyring  # noqa: E402
 from tdb_config import save_policies  # noqa: E402
 from tdb_contracts import Action, Policy, Risk  # noqa: E402
@@ -27,6 +28,7 @@ from tui_exit_helpers import (  # noqa: E402
     TripwireKeyring,
     Verifier,
     conn_id,
+    key_to_screen,
     tui,
     write_config,
 )
@@ -55,6 +57,8 @@ BIG_SQL = {
 }
 BIG_SQL["mariadb"] = BIG_SQL["mysql"]
 KEY_LATENCY_MAX_MS = 350.0
+KEY_LATENCY_P95_MS = 100.0
+RUN_CPU_RATIO_MAX = 0.6
 KEY_HANG_MAX_MS = 1000.0
 RSS_GROWTH_MAX_MB = 150.0
 CANCEL_MAX_S = 5.0
@@ -62,6 +66,9 @@ LOST_MAX_S = 25.0
 LONG_STATEMENTS = 200
 LATENCY_MS = 50
 IDLE_KEYS = 40
+# Las corridas en verde tardan de 10 a 22 s: pasado el triple, la ejecución se da por atascada.
+RUN_LIMIT_S = 70.0
+STALL_S = 40.0
 
 
 def run(coro):
@@ -130,6 +137,26 @@ def ctx(tmp_path, eval_env, sql, driver_factory, caplog):
 
 def open_tui(ctx, engine, **kw):
     return tui(ctx.cfg, ctx.eval_env, ctx.sql.password, ctx.caplog, ctx.tmp, engine=engine, **kw)
+
+
+def describe_run(t) -> str:
+    app = t.app
+    log = app.notifications_log
+    states = {cid: s.state.value for cid, s in app.sessions.items()}
+    return (
+        f"run_state: {app.run_state!r}\nsesiones: {states}\n"
+        f"avisos ({len(log)}): {[n.message for n in log[-8:]]}\n"
+        f"mensajes ({len(app.results.message_lines)}): {list(app.results.message_lines)[-3:]}\n"
+        f"cursor: {t.editor.cursor_location}  pantalla: {t.screen_name()}\n"
+    )
+
+
+async def completion_seen(t, since, timeout: float = 30.0) -> bool:
+    try:
+        await t.notice("Ejecución completada", since, timeout)
+    except AssertionError:
+        return False
+    return True
 
 
 def human_index(lines: list[str], total: int) -> bool:
@@ -727,19 +754,24 @@ def test_tui_exit_tunnel_loss_then_reconnect(engine, ctx, record, bastion, waite
 def test_tui_exit_responsive_during_long_script_with_latency(engine, ctx, record, toxi):
     toxi.add_latency(TOXI_NAME[engine], LATENCY_MS, "downstream")
 
-    async def go() -> Card:
+    async def go(watch: HangWatch) -> Card:
         card = Card()
         cid = conn_id(engine, "toxi")
+        watch.loop = asyncio.get_running_loop()
+        watch.beat("apertura de la tui")
         async with open_tui(ctx, engine, envs=("toxi",)) as t:
+            watch.describe = lambda: describe_run(t)
+            watch.beat("conexión")
             await t.open_connection(cid)
             script = "\n".join(f"SELECT {i} AS n, 'fila-{i}' AS s;" for i in range(LONG_STATEMENTS))
             await t.set_script(script, typed=False)
             await t.focus_editor()
+            t.editor.move_cursor((0, 0))
             idle: list[float] = []
+            watch.beat("teclas en reposo")
             for i in range(IDLE_KEYS):
-                k0 = time.perf_counter()
-                await t.press("down" if i < IDLE_KEYS // 2 else "up")
-                idle.append(time.perf_counter() - k0)
+                idle.append(await key_to_screen(t, "down" if i < IDLE_KEYS // 2 else "up"))
+                await t.sleep(0.02)
             lags: list[float] = []
             stop = False
 
@@ -755,20 +787,17 @@ def test_tui_exit_responsive_during_long_script_with_latency(engine, ctx, record
             beat = asyncio.create_task(heartbeat())
             since = t.mark()
             t_run = time.monotonic()
+            cpu0 = time.process_time()
+            watch.beat("pulsación de f6")
             await t.press("f6")
             latencies: list[float] = []
             stamps: list[float] = []
             moved = 0
             key = "down"
-            while t.app.run_state is not None or not any(
-                "Ejecución completada" in m for m in t.notices(since)
-            ):
-                if time.monotonic() - t_run > 300:
-                    break
+            while t.app.run_state is not None and time.monotonic() - t_run < RUN_LIMIT_S:
+                watch.beat("ejecución con teclas")
                 row = t.editor.cursor_location[0]
-                k0 = time.perf_counter()
-                await t.press(key)
-                latencies.append(time.perf_counter() - k0)
+                latencies.append(await key_to_screen(t, key))
                 stamps.append(time.monotonic() - t_run)
                 moved += int(t.editor.cursor_location[0] != row)
                 key = (
@@ -778,10 +807,23 @@ def test_tui_exit_responsive_during_long_script_with_latency(engine, ctx, record
                 )
                 await t.sleep(0.02)
             total = time.monotonic() - t_run
+            cpu_ratio = (time.process_time() - cpu0) / total
             worst = max(range(len(latencies)), key=latencies.__getitem__)
             top = latencies[worst] * 1000
             print(f"[latencia] máximo {top:.1f} ms en t={stamps[worst]:.1f} s de {total:.1f} s")
             print("[latencia] 5 peores:", sorted(round(x * 1000) for x in latencies)[-5:])
+            watch.beat("fin de la ejecución")
+            finished = t.app.run_state is None
+            seen = finished and await completion_seen(t, since)
+            card.ok("run_finished_in_time", finished)
+            card.ok("completion_notice_seen", seen)
+            if not seen:
+                watch.dump(f"la ejecución no se completó en {total:.0f} s")
+                await t.press("escape")
+                stop = True
+                await beat
+                await t.quit()
+                return card
             await t.wait_idle()
             await t.until(lambda: not t.app.results.flush_messages(), 30, "log completo")
             stop = True
@@ -808,15 +850,16 @@ def test_tui_exit_responsive_during_long_script_with_latency(engine, ctx, record
                 "<",
                 KEY_LATENCY_MAX_MS,
             )
-            card.num("key_latency_p95_ms", p95_ms(latencies), "<", KEY_LATENCY_MAX_MS)
+            card.num("key_latency_p95_ms", p95_ms(latencies), "<", KEY_LATENCY_P95_MS)
             card.num("key_latency_idle_max_ms", round(max(idle) * 1000, 1), "<", KEY_LATENCY_MAX_MS)
-            card.num("key_latency_idle_p95_ms", p95_ms(idle), "<", KEY_LATENCY_MAX_MS)
+            card.num("key_latency_idle_p95_ms", p95_ms(idle), "<", KEY_LATENCY_P95_MS)
             card.num(
                 "key_latency_added_by_load_p95_ms",
                 round(p95_ms(latencies) - p95_ms(idle), 1),
                 "<",
-                KEY_LATENCY_MAX_MS,
+                KEY_LATENCY_P95_MS,
             )
+            card.num("run_cpu_ratio", round(cpu_ratio, 2), "<", RUN_CPU_RATIO_MAX)
             card.num(
                 "loop_lag_max_ms", round(max(lags, default=9e9) * 1000, 1), "<", KEY_LATENCY_MAX_MS
             )
@@ -835,7 +878,8 @@ def test_tui_exit_responsive_during_long_script_with_latency(engine, ctx, record
             await t.quit()
         return card
 
-    card = run(go())
+    with HangWatch(f"responsive-{engine}", STALL_S) as watch:
+        card = run(go(watch))
     record.check(f"tui_exit_responsive_{engine}", card.metrics, card.thresholds)
 
 

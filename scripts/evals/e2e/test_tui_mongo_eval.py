@@ -270,11 +270,12 @@ async def scenario_tree_and_pages(ctx) -> Card:
         conn_node = t.app.ctree.conn_node(LOCAL)
         card.ok(
             "tree_lists_the_database",
+            # por nombre y no por etiqueta: la base en uso lleva «● » delante
             await soft_until(
-                t, lambda: any(str(c.label) == mdb.name for c in conn_node.children), 20
+                t, lambda: any(c.data.name == mdb.name for c in conn_node.children), 20
             ),
         )
-        db_node = next((c for c in conn_node.children if str(c.label) == mdb.name), None)
+        db_node = next((c for c in conn_node.children if c.data.name == mdb.name), None)
         if db_node is not None:
             since = t.mark()
             db_node.expand()
@@ -833,7 +834,8 @@ async def scenario_guard(ctx) -> Card:
 
     # develop: deleteMany({}) pide confirmación (no bloquea); con ella borra todo
     await off(mdb.reset_canary)
-    async with open_tui(ctx, envs=("develop",)) as t:
+    # estado aparte: «recordar la sesión» restauraría la consola de producción en la barra
+    async with open_tui(ctx, envs=("develop",), state_dir=ctx.tmp / "state-develop") as t:
         await t.open_connection(DEVELOP)
         await t.set_script(wipe, typed=False)
         since = t.mark()

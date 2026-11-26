@@ -140,6 +140,149 @@ services:
       mariadb: {condition: service_healthy}
       postgres: {condition: service_healthy}
 
+  # ---- TLS (evals de contrato v6) -----------------------------------------------------------
+  # Servidores aparte que exigen TLS (el texto plano se rechaza). Certificados efímeros de
+  # run_evals.sh en ${TDB_EVAL_TLS_DIR}. Alias *-alt: resuelven al servidor pero no están en el SAN.
+  mysql-tls:
+    image: mysql:8.0
+    command: >-
+      mysqld --ssl-ca=/tls/ca.pem --ssl-cert=/tls/server.pem --ssl-key=/tls/server.key
+      --require_secure_transport=ON
+    environment:
+      MYSQL_ROOT_PASSWORD: tdb_root_pw
+      MYSQL_DATABASE: tdb_eval
+      MYSQL_USER: tdb_test
+      MYSQL_PASSWORD: tdb_test_pw
+    volumes:
+      - ${TDB_EVAL_TLS_DIR:?}:/tls:ro
+      - ./tls/mysql_x509.sql:/docker-entrypoint-initdb.d/x509.sql:ro
+    tmpfs: [/var/lib/mysql]
+    ports:
+      - "127.0.0.1:${TDB_EVAL_MYSQL_TLS_PORT:?}:3306"
+    networks:
+      evals:
+        aliases: [mysql-tls-alt]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -utdb_test -ptdb_test_pw --silent"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  mariadb-tls:
+    image: mariadb:11
+    command: >-
+      mariadbd --ssl-ca=/tls/ca.pem --ssl-cert=/tls/server.pem --ssl-key=/tls/server.key
+      --require-secure-transport=ON
+    environment:
+      MARIADB_ROOT_PASSWORD: tdb_root_pw
+      MARIADB_DATABASE: tdb_eval
+      MARIADB_USER: tdb_test
+      MARIADB_PASSWORD: tdb_test_pw
+    volumes:
+      - ${TDB_EVAL_TLS_DIR:?}:/tls:ro
+      - ./tls/mysql_x509.sql:/docker-entrypoint-initdb.d/x509.sql:ro
+    tmpfs: [/var/lib/mysql]
+    ports:
+      - "127.0.0.1:${TDB_EVAL_MARIADB_TLS_PORT:?}:3306"
+    networks:
+      evals:
+        aliases: [mariadb-tls-alt]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mariadb-admin ping -h 127.0.0.1 -utdb_test -ptdb_test_pw --ssl
+          --skip-ssl-verify-server-cert --silent
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  postgres-tls:
+    image: postgres:16-alpine
+    # La llave debe ser de postgres con 0600: se copia como root antes del entrypoint oficial.
+    command:
+      - sh
+      - -c
+      - >-
+        install -m 600 -o postgres -g postgres /tls/server.key /var/lib/postgresql/server.key
+        && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/server.pem
+        -c ssl_key_file=/var/lib/postgresql/server.key -c ssl_ca_file=/tls/ca.pem
+        -c hba_file=/etc/tdb/pg_hba.conf
+    environment:
+      POSTGRES_USER: tdb_test
+      POSTGRES_PASSWORD: tdb_test_pw
+      POSTGRES_DB: tdb_eval
+    volumes:
+      - ${TDB_EVAL_TLS_DIR:?}:/tls:ro
+      - ./tls/pg_hba.conf:/etc/tdb/pg_hba.conf:ro
+      - ./tls/pg_roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
+    tmpfs: [/var/lib/postgresql/data]
+    ports:
+      - "127.0.0.1:${TDB_EVAL_POSTGRES_TLS_PORT:?}:5432"
+    networks:
+      evals:
+        aliases: [postgres-tls-alt]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tdb_test -d tdb_eval"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  mongo-tls:
+    image: mongo:latest
+    # Certificado de cliente opcional en el servidor: solo prueba «presentado y válido», no «exigido».
+    command: >-
+      mongod --auth --bind_ip_all --tlsMode requireTLS
+      --tlsCertificateKeyFile /tls/server-mongo.pem --tlsCAFile /tls/ca.pem
+      --tlsAllowConnectionsWithoutCertificates
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: tdb_test
+      MONGO_INITDB_ROOT_PASSWORD: tdb_test_pw
+    volumes:
+      - ${TDB_EVAL_TLS_DIR:?}:/tls:ro
+    tmpfs: [/data/db]
+    ulimits:
+      nofile: {soft: 64000, hard: 64000}
+    ports:
+      - "127.0.0.1:${TDB_EVAL_MONGO_TLS_PORT:?}:27017"
+    networks:
+      evals:
+        aliases: [mongo-tls-alt]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --tls --tlsCAFile /tls/ca.pem --tlsAllowInvalidHostnames --port 27017
+          -u tdb_test -p tdb_test_pw --authenticationDatabase admin
+          --eval "db.adminCommand('ping').ok" | grep -q 1
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  # SOCKS5 con usuario y contraseña (RFC 1929). Sin -1: no se lista la IP tras el primer acierto.
+  socks-auth:
+    image: tdb-evals-socks:1
+    command:
+      - microsocks
+      - -i
+      - 0.0.0.0
+      - -p
+      - "1080"
+      - -u
+      - tdb_proxy
+      - -P
+      - ${TDB_EVAL_PROXY_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${TDB_EVAL_SOCKS_AUTH_PORT:?}:1080"
+    networks: [evals]
+    depends_on:
+      socks: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1080"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
 networks:
   evals:
     name: tdb-evals-net

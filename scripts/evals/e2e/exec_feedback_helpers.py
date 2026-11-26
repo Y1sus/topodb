@@ -11,6 +11,7 @@ WAIT_TEXT = "esperando confirmación"
 TIME = re.compile(r"^(\d+) ms$|^(\d+) s$|^(\d+):(\d{2})$")
 BAR_CLOCK = re.compile(r" · (\d+):(\d{2})(?: · |\s*\|)")
 TARGET = re.compile(r"Ejecutará: líneas? (\d+)(?:-(\d+))?")
+BADGE = re.compile(r"^\s*(?:☰|N) \d+ \| ")
 
 
 def margin_glyph(line: str, gutter: int, *, before_number: bool = False) -> str:
@@ -64,6 +65,11 @@ def bar_clock(bar: str) -> int | None:
     """Reloj `m:ss` de la barra de actividad en segundos (None si no hay actividad)."""
     found = BAR_CLOCK.search(bar)
     return None if found is None else int(found.group(1)) * 60 + int(found.group(2))
+
+
+def strip_badge(bar: str) -> str:
+    """La barra sin la insignia `☰ N |` del centro de notificaciones (va antes de la actividad)."""
+    return BADGE.sub("", bar)
 
 
 def bar_glyph(bar: str) -> str:

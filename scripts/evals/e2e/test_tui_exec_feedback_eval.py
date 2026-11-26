@@ -35,6 +35,7 @@ from exec_feedback_helpers import (  # noqa: E402
     margin_glyph,
     span_rows,
     split_tail,
+    strip_badge,
     target_lines,
 )
 from keyring import set_keyring  # noqa: E402
@@ -480,7 +481,7 @@ def mark_at(t, row: int):
 
 
 def bar(t) -> str:
-    return t.app.query_one("#status").render_line(0).text
+    return strip_badge(t.app.query_one("#status").render_line(0).text)
 
 
 def info(t) -> str:
@@ -653,7 +654,13 @@ async def s1_slow_run(be: Backend, t, card: Card, *, with_regions: bool = True) 
     card.num("s1_bar_clock_reaches", max(cs, default=0), ">=", 3)
     card.ok("s1_bar_spinner_valid", all(bar_glyph(b) in SPIN for b in bars))
     card.num("s1_bar_spinner_distinct", len({bar_glyph(b) for b in bars}), ">=", 6)
-    card.ok("s1_bar_names_the_statement", all(be.slow5[:8] in b for b in bars))
+    # la marca cambia con el evento y la barra en su siguiente cuadro: «preparando…» aún es válido
+    settled = [b for b in bars if "preparando…" not in b]
+    card.num("s1_bar_still_preparing_samples", len(bars) - len(settled), "<=", 2)
+    card.ok(
+        "s1_bar_names_the_statement",
+        bool(settled) and all(be.slow5[:8] in b for b in settled),
+    )
     card.ok("s1_bar_names_the_connection", all(f"{be.engine} local" in b for b in bars))
     late = [s["bar"] for s in live if (bar_clock(s["bar"]) or 0) >= 3]
     card.ok(
@@ -1014,6 +1021,9 @@ async def s9_highlight(be: Backend, t, card: Card) -> None:
     ed = t.editor
     script = HL_MONGO if be.mongo else HL_SQL
     positions = HL_POSITIONS_MONGO if be.mongo else HL_POSITIONS
+    # el resalte nace apagado (solo la línea del cursor): se activa como lo hace la paleta
+    if not t.app.statement_highlight:
+        t.app.action_toggle_statement_highlight()
     await t.set_script(script, typed=False)
     await t.focus_editor()
     wrong = []
@@ -1250,7 +1260,7 @@ def _sabotage_plan():
     real_target = tui_feedback.target_of
     real_activity = tui_feedback.activity_text
 
-    def error_as_ok(self, index, report, cancel_requested=False):
+    def error_as_ok(self, index, report, *args):
         clean = SimpleNamespace(
             elapsed=report.elapsed,
             error=None,
@@ -1258,7 +1268,7 @@ def _sabotage_plan():
             rows_affected=1,
             warnings=(),
         )
-        return real_finished(self, index, clean, cancel_requested)
+        return real_finished(self, index, clean, *args)
 
     def off_by_one(statements, text):
         out = real_target(statements, text)

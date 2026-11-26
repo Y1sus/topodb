@@ -61,7 +61,9 @@ from tdb_tui.layout import (  # noqa: E402
     SIDEBAR_MIN,
 )
 from tdb_tui.schema_tree import ConnectionTree  # noqa: E402
+from tdb_tui.session_state import SESSION_FILE  # noqa: E402
 from tui_exit_helpers import (  # noqa: E402
+    SIZE,
     TOXI_NAME,
     MemoryKeyring,
     TripwireKeyring,
@@ -79,6 +81,7 @@ PG_SCHEMA = "t73_sch"
 PG_SCHEMA2 = "t73_sch2"
 PG_HOSTILE_SCHEMA = 't73_ s"q`x'
 PG_OTHER_DB = "t73_otherdb"
+WIDE = 260
 BUSY_WORDS = ("ocupada", "SessionBusy")
 IGNORED_ERRORS = ("bloqueada por la política", "Ejecución con errores")
 LOAD_TIMEOUT = 40
@@ -548,6 +551,20 @@ def is_disabled(t, selector: str) -> bool:
     return bool(t.app.query_one(selector).disabled)
 
 
+async def click_tab(t, panel, index: int, *, close: bool = False) -> bool:
+    """Clic en la pestaña de datos `index` (o en su ×) cuando la barra ya la pintó."""
+    bar = panel.query_one("#data-tabs")
+
+    def zone():
+        return next((z for z in bar.zones if z[2] == index and z[3] is close), None)
+
+    if not await soft_until(t, zone, 10):
+        return False
+    start, end, _, _ = zone()
+    await t.pilot.click("#data-tabs", offset=((start + end) // 2, 0))
+    return True
+
+
 async def scenario_open_data(ctx) -> Card:
     card = Card()
     engine, cid = ctx.engine, conn_id(ctx.engine, "local")
@@ -619,12 +636,20 @@ async def scenario_open_data(ctx) -> Card:
         )
         card.num("hostile_page_rows", len(grid_cells(panel)), "==", HOSTILE_N)
 
-        # volver a la primera pestaña con un clic real en la barra
-        bar = panel.query_one("#data-tabs")
-        zone = next((z for z in bar.zones if z[2] == 0 and not z[3]), None)
-        if zone is not None:
-            await t.pilot.click("#data-tabs", offset=(zone[0] + 2, 0))
-        card.ok("tab_bar_click_switches", await soft_until(t, lambda: panel.active == 0, 10))
+        # dos títulos largos no caben juntos: ctrl+pageup trae la pestaña que quedó fuera de vista
+        panel.grid.focus()
+        await t.press("ctrl+pageup")
+        card.ok("ctrl_pageup_switches_data_tab", await soft_until(t, lambda: panel.active == 0, 10))
+        # con la terminal ancha caben las dos: clic real en cada una
+        await t.pilot.resize_terminal(WIDE, SIZE[1])
+        for index in (1, 0):
+            card.ok(
+                f"tab_bar_click_switches_to_{index}",
+                await click_tab(t, panel, index)
+                and await soft_until(t, lambda i=index: panel.active == i, 10),
+            )
+        await t.pilot.resize_terminal(*SIZE)
+        await soft_until(t, lambda: t.app.size.width == SIZE[0], 10)
 
         # WHERE y ORDER BY escritos por el usuario (con la palabra clave opcional)
         tab = panel.current
@@ -804,10 +829,11 @@ async def scenario_open_data(ctx) -> Card:
         card.ok("export_finished_notice", any("xport" in m for m in t.notices(since)))
 
         # cerrar pestañas: × de la barra, luego ctrl+w con el foco en el panel
-        zone = next(z for z in bar.zones if z[2] == panel.active and z[3])
-        await t.pilot.click("#data-tabs", offset=(zone[0] + 1, 0))
+        before = len(panel.tabs)
         card.ok(
-            "close_zone_click_closes_tab", await soft_until(t, lambda: len(panel.tabs) == 2, 10)
+            "close_zone_click_closes_tab",
+            await click_tab(t, panel, panel.active, close=True)
+            and await soft_until(t, lambda: len(panel.tabs) == before - 1, 10),
         )
         panel.grid.focus()
         await t.press("ctrl+w")
@@ -1373,12 +1399,13 @@ async def drag(t, selector: str, to: tuple[int, int]) -> None:
 
 def pane_sizes(t) -> dict[str, int]:
     app = t.app
+    # árbol, datos y resultados llevan borde permanente: el reparto fija el tamaño exterior
     return {
-        "sidebar": app.query_one("#sidebar").size.width,
-        "data": app.query_one("#data-panel").size.width
+        "sidebar": app.query_one("#sidebar").outer_size.width,
+        "data": app.query_one("#data-panel").outer_size.width
         if app.query_one("#data-panel").display
         else 0,
-        "results": app.query_one("#results").size.height,
+        "results": app.query_one("#results").outer_size.height,
         "left_w": app.query_one("#left").size.width,
         "main_w": app.query_one("#main").size.width,
         "work_w": app.query_one("#work").size.width,
@@ -1479,7 +1506,9 @@ async def scenario_splitters(ctx) -> Card:
         card.num("saved_data", saved.get("data", -1), "==", final["data"])
         card.num("saved_results", saved.get("results", -1), "==", final["results"])
         card.num("saved_schema_version", saved.get("schema_version", -1), "==", 1)
-        card.ok("no_temp_files_left", sorted(p.name for p in ctx.state.iterdir()) == [LAYOUT_FILE])
+        # el estado guarda el diseño y, desde «recordar la sesión», session.toml; nada temporal
+        names = {p.name for p in ctx.state.iterdir()}
+        card.ok("no_temp_files_left", LAYOUT_FILE in names and names <= {LAYOUT_FILE, SESSION_FILE})
         card.merge_audit(t.audit(allowed_errors=IGNORED_ERRORS))
         await t.quit()
 

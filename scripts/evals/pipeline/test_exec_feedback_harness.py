@@ -35,6 +35,9 @@ def test_seconds_and_bar_parsers():
     bar = "⠋ mysql local/db · SELECT 1 · 0:07 · esc para cancelar | x"
     assert h.bar_clock(bar) == 7 and h.bar_glyph(bar) == "⠋"
     assert h.bar_clock("mysql local | último: 0.003 s") is None
+    badged = f"☰ 12 | {bar}"
+    assert h.strip_badge(badged) == bar and h.strip_badge(bar) == bar
+    assert h.bar_glyph(h.strip_badge(" N 3 | ⠙ x")) == "⠙"
     assert h.target_lines("a | Ejecutará: líneas 4-6 | b") == (4, 6)
     assert h.target_lines("Ejecutará: línea 7") == (7, 7)
     assert h.target_lines("sin nada") is None

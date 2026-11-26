@@ -61,7 +61,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 # Humo: un caso por área y por motor. Los nombres son fragmentos de prueba (-k).
-SMOKE_K="test_select_exact_result or test_read_only_fails_writes_on_the_server or test_multi_statement_is_rejected or test_cancel_kills_server_query or test_schema_snapshot_exact or test_session_cancel_long_query or test_session_runs_multi_statement_script_over_ssh or test_ssh_tunnel_reaches_db or test_phase5_history_records_every_attempt_once or test_phase5_rotated_stored_password or test_table_meta_info_vs_server or test_table_meta_select_and_count or test_lexical_oracle or test_mongo_lexical_oracle or test_conexion_y_listados or test_mongo_session_paged_find or test_tui_exit_open_connection_execute_and_see_table or test_tui_exit_production_guard or test_tui_phase5_history_by_ui or test_tui_table_open_data_filters_pages_export or test_tui_table_tree_loads_real_schema or test_tui_mongo_connect_tree_f5_f8 or test_tui_exec_feedback_error_mark"
+SMOKE_K="test_select_exact_result or test_read_only_fails_writes_on_the_server or test_multi_statement_is_rejected or test_cancel_kills_server_query or test_schema_snapshot_exact or test_session_cancel_long_query or test_session_runs_multi_statement_script_over_ssh or test_ssh_tunnel_reaches_db or test_phase5_history_records_every_attempt_once or test_phase5_rotated_stored_password or test_table_meta_info_vs_server or test_table_meta_select_and_count or test_lexical_oracle or test_mongo_lexical_oracle or test_conexion_y_listados or test_mongo_session_paged_find or test_tui_exit_open_connection_execute_and_see_table or test_tui_exit_production_guard or test_tui_phase5_history_by_ui or test_tui_table_open_data_filters_pages_export or test_tui_table_tree_loads_real_schema or test_tui_mongo_connect_tree_f5_f8 or test_tui_exec_feedback_error_mark or test_tls_auth_smoke or test_tui_flows_grid_edit or test_tui_flows_restore or test_tui_flows_warnings"
 changed_k() {
   local files frag=() f
   files="$(cd "$ROOT" && { git diff --name-only HEAD; git diff --name-only --cached; git ls-files --others --exclude-standard; } 2>/dev/null | sort -u)"
@@ -74,6 +74,7 @@ changed_k() {
       services/mongoparse/*) frag+=("mongo_oracle or mongo_lexical") ;;
       services/history/*|services/export/*|services/schemadiff/*|services/completion/*) frag+=("phase5") ;;
       services/tui/*) frag+=("test_tui") ;;
+      services/vimedit/*) frag+=("test_tui_flows_vim") ;;
       contracts/*|services/config/*|services/secrets/*|services/importer/*) frag+=("test_session_eval or test_select_exact_result") ;;
       scripts/evals/*) frag+=("SMOKE") ;;
     esac
@@ -102,7 +103,7 @@ if [[ ${#PATHS[@]} -eq 0 ]]; then
   PATHS=("services/tunnel/evals/integration" "services/driver/evals/integration" "services/session/evals/integration" "scripts/evals/e2e")
 fi
 
-for bin in docker ssh ssh-keygen uv python3; do
+for bin in docker ssh ssh-keygen openssl uv python3; do
   command -v "$bin" >/dev/null || { echo "falta '$bin' en el PATH" >&2; exit 2; }
 done
 
@@ -170,6 +171,18 @@ export TDB_EVAL_BASTION_PORT="$(free_port)"
 export TDB_EVAL_SOCKS_PORT="$(free_port)"
 export TDB_EVAL_TOXI_PORT="$(free_port)"
 export TDB_EVAL_MONGO_PORT="$(free_port)"
+export TDB_EVAL_SOCKS_AUTH_PORT="$(free_port)"
+export TDB_EVAL_MYSQL_TLS_PORT="$(free_port)"
+export TDB_EVAL_MARIADB_TLS_PORT="$(free_port)"
+export TDB_EVAL_POSTGRES_TLS_PORT="$(free_port)"
+export TDB_EVAL_MONGO_TLS_PORT="$(free_port)"
+# PKI efímera de los evals TLS (contrato v6) y contraseña aleatoria del proxy SOCKS5 con autenticación.
+# shellcheck source=scripts/evals/tls_pki.sh
+source "$HERE/tls_pki.sh"
+export TDB_EVAL_TLS_DIR="$WORK/tls-server"
+export TDB_EVAL_TLS_CLIENT_DIR="$CLIENT_DIR/tls"
+make_tls_pki "$TDB_EVAL_TLS_DIR" "$TDB_EVAL_TLS_CLIENT_DIR" "$WORK/pki-private"
+export TDB_EVAL_PROXY_PASSWORD="$(python3 -c 'import secrets; print("px" + secrets.token_hex(10))')"
 # El historial de los evals nunca toca ~/.local/share/tdb.
 export TDB_DATA_DIR="$WORK/data"
 mkdir -p "$TDB_DATA_DIR"
