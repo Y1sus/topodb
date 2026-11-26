@@ -42,6 +42,7 @@ only-include = [
     "services/sqlparse/src/tdb_sqlparse",
     "services/tui/src/tdb_tui",
     "services/tunnel/src/tdb_tunnel",
+    "services/vimedit/src/tdb_vimedit",
 ]
 
 [tool.hatch.build.targets.wheel.sources]
@@ -60,6 +61,7 @@ only-include = [
 "services/sqlparse/src" = ""
 "services/tui/src" = ""
 "services/tunnel/src" = ""
+"services/vimedit/src" = ""
 
 [tool.hatch.build.targets.sdist]
 include = ["contracts", "services", "pyproject.toml", "README.md", "docs"]
@@ -94,6 +96,7 @@ pythonpath = [
     "services/sqlparse/src",
     "services/tui/src",
     "services/tunnel/src",
+    "services/vimedit/src",
 ]
 timeout = 5
 addopts = "--disable-socket -m 'not eval and not timing'"

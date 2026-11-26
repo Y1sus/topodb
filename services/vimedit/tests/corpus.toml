@@ -1,0 +1,482 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Corpus fijo generado con nvim (run_evals.py --write-corpus). No editar a mano.
+
+[[case]]
+text = "a_b  Hello  42  baz  a \n  baz ' \nbaz\nbaz Hello ... b \"x\" WORLD"
+cursor = [0, 3]
+tokens = ["?e$<CR>", "n", "2gg", "cca b<BS><Esc>", "ge"]
+want_text = "a_b  Hello  42  baz  a \n  a \nbaz\nbaz Hello ... b \"x\" WORLD"
+want_cursor = [1, 2]
+want_regs = { "\"" = "  baz ' \n", "1" = "  baz ' \n" }
+
+[[case]]
+text = "42 ] - x1\na  =  f(a)  ,  bar  .\nWORLD  ]  foo  end;\nqux ( [1, 2] (a, b) i\n\ni , foo\nbar qux foo"
+cursor = [2, 8]
+tokens = ["3ry", "cchello<BS><Esc>", ":s/^f/yy/<CR>"]
+want_text = "42 ] - x1\na  =  f(a)  ,  bar  .\nhell\nqux ( [1, 2] (a, b) i\n\ni , foo\nbar qux foo"
+want_cursor = [2, 3]
+want_regs = { "\"" = "WORLD  ]yyyoo  end;\n", "1" = "WORLD  ]yyyoo  end;\n" }
+
+[[case]]
+text = "  baz Hello bar\n\n  \"x\" a_b 42 ' : Hello\na_b  42  foo  WORLD  bar\n  WORLD i 42 a_b . baz"
+cursor = [0, 10]
+tokens = ["cchello<BS><Esc>"]
+want_text = "  hell\n\n  \"x\" a_b 42 ' : Hello\na_b  42  foo  WORLD  bar\n  WORLD i 42 a_b . baz"
+want_cursor = [0, 5]
+want_regs = { "\"" = "  baz Hello bar\n", "1" = "  baz Hello bar\n" }
+
+[[case]]
+text = "  baz qux i"
+cursor = [0, 0]
+tokens = ["V", "h", "2,", "4tz", "u", "{", "da\""]
+want_text = "  baz qux i"
+want_cursor = [0, 0]
+want_regs = {  }
+
+[[case]]
+text = "\n  ) WORLD "
+cursor = [0, 0]
+tokens = [">b", ":.,+1s/\\<foo\\>/&&/<CR>", "S<Tab>x<Esc>", ":.,+1s/ba/yy/g<CR>"]
+want_text = "    x\n  ) WORLD "
+want_cursor = [0, 4]
+want_regs = { "\"" = "\n", "1" = "\n" }
+
+[[case]]
+text = "b 'c d'\n    x1  a_b  baz  \"a b\"  'c d'  a\n\n\n\na"
+cursor = [0, 5]
+tokens = ["qb", "T.", "gE", "q", "@b", "<CR>"]
+want_text = "b 'c d'\n    x1  a_b  baz  \"a b\"  'c d'  a\n\n\n\na"
+want_cursor = [1, 4]
+want_regs = { "b" = "T.gE" }
+
+[[case]]
+text = "\nbaz a_b \"\" a_b\n  Hello foo . qux bar ,"
+cursor = [2, 15]
+tokens = ["g~~", "V", "u", "+", "4<Down>"]
+want_text = "\nbaz a_b \"\" a_b\n  hello foo . qux bar ,"
+want_cursor = [2, 0]
+want_regs = {  }
+
+[[case]]
+text = "a_b a_b b\n    '\n    bar  baz  'y z'  WORLD\n    b WORLD bar"
+cursor = [3, 13]
+tokens = ["/^f<CR>"]
+want_text = "a_b a_b b\n    '\n    bar  baz  'y z'  WORLD\n    b WORLD bar"
+want_cursor = [3, 13]
+want_regs = {  }
+
+[[case]]
+text = "=\nend;  a_b  b  i  WORLD  b\ni qux WORLD 'c d'\n    bar \"x\" baz\n  i\n    42 WORLD x1\n"
+cursor = [1, 4]
+tokens = ["tq", "y{", "d?o*b<CR>"]
+want_text = "baz\n  i\n    42 WORLD x1\n"
+want_cursor = [0, 0]
+want_regs = { "\"" = "=\nend;  a_b  b  i  WORLD  b\ni qux WORLD 'c d'\n    bar \"x\" ", "0" = "=\nend;", "1" = "=\nend;  a_b  b  i  WORLD  b\ni qux WORLD 'c d'\n    bar \"x\" " }
+
+[[case]]
+text = "\nqux baz\nb b , 42 i\n  =\n-  =\nb a"
+cursor = [2, 4]
+tokens = ["Tb", "y-"]
+want_text = "\nqux baz\nb b , 42 i\n  =\n-  =\nb a"
+want_cursor = [1, 0]
+want_regs = { "\"" = "qux baz\nb b , 42 i\n", "0" = "qux baz\nb b , 42 i\n" }
+
+[[case]]
+text = ": \n\" baz\nx1  =\n' foo b a_b\n  ,  a  :  \"\"  :  Hello"
+cursor = [4, 9]
+tokens = ["ax<Esc>", "<<", "$", ":s/e$//<CR>"]
+want_text = ": \n\" baz\nx1  =\n' foo b a_b\n,  a  : x \"\"  :  Hello"
+want_cursor = [4, 21]
+want_regs = {  }
+
+[[case]]
+text = "  '  end;\n"
+cursor = [1, 0]
+tokens = ["}"]
+want_text = "  '  end;\n"
+want_cursor = [1, 0]
+want_regs = {  }
+
+[[case]]
+text = "\nbaz\nfoo  Hello  .  i  b  Hello \nHello\n  a_b 42\nx1 \"a b\" bar 'y z'"
+cursor = [0, 0]
+tokens = ["+", "k", "guip"]
+want_text = "\nbaz\nfoo  Hello  .  i  b  Hello \nHello\n  a_b 42\nx1 \"a b\" bar 'y z'"
+want_cursor = [0, 0]
+want_regs = {  }
+
+[[case]]
+text = "42 42 x1 a_b\n  ; WORLD Hello ...\n,  baz  =  Hello\nbaz .\n  a ...\n    a  i  end;  42\n  = ... ="
+cursor = [2, 12]
+tokens = ["ccx<Esc>", "yiw", "4c_<Tab>x<Esc>", "v", "+", "fq", ">", ":%s/zzz/yy/g<CR>"]
+want_text = "42 42 x1 a_b\n  ; WORLD Hello ...\n        x\n      = ... ="
+want_cursor = [2, 2]
+want_regs = { "\"" = "x\nbaz .\n  a ...\n    a  i  end;  42\n", "0" = "x", "1" = "x\nbaz .\n  a ...\n    a  i  end;  42\n", "2" = ",  baz  =  Hello\n" }
+
+[[case]]
+text = "b .\n\n\n  a"
+cursor = [0, 1]
+tokens = ["/\\<foo\\><CR>", "n", "p"]
+want_text = "b .\n\n\n  a"
+want_cursor = [0, 1]
+want_regs = {  }
+
+[[case]]
+text = ""
+cursor = [0, 0]
+tokens = ["e", "\"add", "\"ap", "2yaw", "4fb", "4Tz"]
+want_text = "\n"
+want_cursor = [1, 0]
+want_regs = { "\"" = "\n", "1" = "\n", "a" = "\n" }
+
+[[case]]
+text = "    ;  i  a_b  b  Hello\n  , foo end;"
+cursor = [1, 5]
+tokens = ["diW", "4>>", "3ofoo.bar<Esc>"]
+want_text = "    ;  i  a_b  b  Hello\n  ,  end;\n  foo.bar\n  foo.bar\n  foo.bar"
+want_cursor = [4, 8]
+want_regs = { "\"" = "foo", "-" = "foo" }
+
+[[case]]
+text = ".  b  foo\n"
+cursor = [0, 7]
+tokens = ["<Up>", "O<Tab>x<Esc>", "/e$<CR>"]
+want_text = "    x\n.  b  foo\n"
+want_cursor = [0, 4]
+want_regs = {  }
+
+[[case]]
+text = "    foo WORLD a ; . \nend; , = x1 end; b\n= ,\n\n"
+cursor = [4, 0]
+tokens = ["Rhello<BS><BS><Esc>", ">-", "v", "3f(", "W", "U", "c?[ab]<CR>q w e<Esc>"]
+want_text = "    foo WORLD a ; . \nend; , = x1 end; q w e\n\n    Hel"
+want_cursor = [1, 21]
+want_regs = { "\"" = "b\n= ,", "1" = "b\n= ," }
+
+[[case]]
+text = "end; ; - . baz \nfoo : . b a\na_b  qux  bar  ;  -  42\nfoo ... WORLD foo ... ;\n  ;  ...  b  a_b\n; i . :\n  baz foo . qux"
+cursor = [1, 0]
+tokens = ["sq w e<Esc>", "4j"]
+want_text = "end; ; - . baz \nq w eoo : . b a\na_b  qux  bar  ;  -  42\nfoo ... WORLD foo ... ;\n  ;  ...  b  a_b\n; i . :\n  baz foo . qux"
+want_cursor = [5, 4]
+want_regs = { "\"" = "f", "-" = "f" }
+
+[[case]]
+text = "    ( WORLD )\n- Hello a_b baz qux\nfoo ... WORLD qux )"
+cursor = [0, 4]
+tokens = ["#", ":s/x./&&/g<CR>", "\"bx", "p", "<<"]
+want_text = "    ( WORLD )\n- Hello a_b baz qux\nofo ... WORLD qux x )"
+want_cursor = [2, 1]
+want_regs = { "\"" = "f", "b" = "f" }
+
+[[case]]
+text = "\n.  bar  i  foo\n  : . i end; = foo\n  ; b baz 42 ... .\n"
+cursor = [4, 0]
+tokens = ["?a<CR>", "n"]
+want_text = "\n.  bar  i  foo\n  : . i end; = foo\n  ; b baz 42 ... .\n"
+want_cursor = [1, 4]
+want_regs = {  }
+
+[[case]]
+text = "    =\ni end; i a_b\na_b ... , =\na_b bar - baz"
+cursor = [1, 6]
+tokens = ["capq w e<Esc>", "gu3E", "c0q w e<CR>z<Esc>"]
+want_text = "q w e\nze"
+want_cursor = [1, 0]
+want_regs = { "\"" = "    q w ", "-" = "    q w ", "1" = "    =\ni end; i a_b\na_b ... , =\na_b bar - baz\n" }
+
+[[case]]
+text = "    qux end; \nend; - . - bar\nx1  baz  ,  a"
+cursor = [0, 11]
+tokens = ["v", "fa", "-", "_", "ry"]
+want_text = "    yyyyyyyy \nend; - . - bar\nx1  baz  ,  a"
+want_cursor = [0, 4]
+want_regs = {  }
+
+[[case]]
+text = "; :\n"
+cursor = [1, 0]
+tokens = ["B", "4j", "rz"]
+want_text = "; :\n"
+want_cursor = [1, 0]
+want_regs = {  }
+
+[[case]]
+text = "WORLD - = 42 ; end;\n. end; Hello - x1 bar\n: WORLD\na bar\n= i =\ni baz foo"
+cursor = [3, 1]
+tokens = ["a<Tab>x<CR>z<Esc>", "o12<CR>yy<Esc>", "aq w e<Esc>", "x", "y3B"]
+want_text = "WORLD - = 42 ; end;\n. end; Hello - x1 bar\n: WORLD\na       x\nzbar\n12\nyyq w \n= i =\ni baz foo"
+want_cursor = [5, 0]
+want_regs = { "\"" = "12\nyyq w", "-" = "e", "0" = "12\nyyq w" }
+
+[[case]]
+text = "    a\nb a\nbaz  x1"
+cursor = [2, 1]
+tokens = ["gu4e", "2gUU"]
+want_text = "    a\nb a\nbaz  x1"
+want_cursor = [2, 1]
+want_regs = {  }
+
+[[case]]
+text = "42 end;\n'c d' bar end; a_b \nbar baz . Hello ;\nx1  Hello\n.  \"a b\"\nWORLD  Hello\n    foo Hello end; WORLD end; -"
+cursor = [6, 10]
+tokens = ["N", "<0", "2<F ", ">>"]
+want_text = "42 end;\n'c d' bar end; a_b \nbar baz . Hello ;\nx1  Hello\n.  \"a b\"\nWORLD  Hello\n    foo Hello end; WORLD end; -"
+want_cursor = [6, 10]
+want_regs = {  }
+
+[[case]]
+text = "    i a_b\nWORLD  end;\n'c d' baz : WORLD x1 a_b\n\nb  ...  x1  WORLD  b\n\"a b\"\n    = x1 \"a b\" WORLD ; end;"
+cursor = [6, 10]
+tokens = ["V", "rx", "-", "b", "*"]
+want_text = "    i a_b\nWORLD  end;\n'c d' baz : WORLD x1 a_b\n\nb  ...  x1  WORLD  b\n\"a b\"\nxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+want_cursor = [5, 3]
+want_regs = {  }
+
+[[case]]
+text = "Hello  WORLD  'y z'  b  a_b \n  a a 'y z' ; 'y z'\n=\n42\n  =  baz"
+cursor = [3, 0]
+tokens = ["C<Tab>x<Esc>", "3dd", "V", ">", "V", "b", ">"]
+want_text = "Hello  WORLD  'y z'  b  a_b \n      a a 'y z' ; 'y z'\n        ="
+want_cursor = [1, 18]
+want_regs = { "\"" = "    x\n  =  baz\n", "-" = "42", "1" = "    x\n  =  baz\n" }
+
+[[case]]
+text = "x1 a_b , : foo a_b\n\n  Hello - :"
+cursor = [1, 0]
+tokens = ["fz", "e", "y?ba<CR>", "cG12<Esc>", "\"bdd"]
+want_text = "x1 a_b , : foo a_b\n"
+want_cursor = [1, 0]
+want_regs = { "\"" = "  12\n", "1" = "  12\n", "2" = "  Hello - :\n", "b" = "  12\n" }
+
+[[case]]
+text = "... i . end; = ="
+cursor = [0, 11]
+tokens = ["cip<Tab>x<Esc>"]
+want_text = "    x"
+want_cursor = [0, 4]
+want_regs = { "\"" = "... i . end; = =\n", "1" = "... i . end; = =\n" }
+
+[[case]]
+text = "  . 42 ... foo ... a_b"
+cursor = [0, 2]
+tokens = ["?foo<CR>", "N", "3dd", "\"cyw"]
+want_text = "  . 42 ... foo ... a_b"
+want_cursor = [0, 11]
+want_regs = { "\"" = "foo ", "c" = "foo " }
+
+[[case]]
+text = "bar  a  Hello  i\n"
+cursor = [0, 12]
+tokens = ["<0", "c?e$<CR>q w e<Esc>"]
+want_text = "bar  a  Hello  i\n"
+want_cursor = [1, 0]
+want_regs = {  }
+
+[[case]]
+text = "a_b\n  a ... , i ; 42\n"
+cursor = [1, 6]
+tokens = ["gu$"]
+want_text = "a_b\n  a ... , i ; 42\n"
+want_cursor = [1, 6]
+want_regs = {  }
+
+[[case]]
+text = "  i  x1  baz  ]  42 \nqux  Hello  a_b  i"
+cursor = [0, 12]
+tokens = ["guu"]
+want_text = "  i  x1  baz  ]  42 \nqux  Hello  a_b  i"
+want_cursor = [0, 2]
+want_regs = {  }
+
+[[case]]
+text = "baz ,"
+cursor = [0, 3]
+tokens = ["4A12<Esc>"]
+want_text = "baz ,12121212"
+want_cursor = [0, 12]
+want_regs = {  }
+
+[[case]]
+text = "  baz baz x1\n. qux a x1\n  x1\n. . :\nbaz = bar baz\n=  WORLD  baz  ...  bar  :\na_b"
+cursor = [1, 4]
+tokens = ["4P", "<h", "\"ayw", "\"ap", "j"]
+want_text = "  baz baz x1\n. quxx  a x1\n  x1\n. . :\nbaz = bar baz\n=  WORLD  baz  ...  bar  :\na_b"
+want_cursor = [2, 3]
+want_regs = { "\"" = "x ", "a" = "x " }
+
+[[case]]
+text = "    x1 - . 42 42 bar\n; ; qux \n,"
+cursor = [2, 0]
+tokens = ["/o*b<CR>", "N", "guW", "o12<CR>z<Esc>", "G"]
+want_text = "    x1 - . 42 42 bar\n    12\n    z\n; ; qux \n,"
+want_cursor = [4, 0]
+want_regs = {  }
+
+[[case]]
+text = ""
+cursor = [0, 0]
+tokens = ["ohello<BS><Esc>", "B"]
+want_text = "\nhell"
+want_cursor = [1, 0]
+want_regs = {  }
+
+[[case]]
+text = "\"\"\nHello ... \"a b\"\n; Hello WORLD =\n  -\nfoo  -  \"\"  \"a b\"\n  a foo"
+cursor = [2, 13]
+tokens = ["Ifoo.bar<Esc>", "i12<Esc>", "T(", "{"]
+want_text = "\"\"\nHello ... \"a b\"\nfoo.ba12r; Hello WORLD =\n  -\nfoo  -  \"\"  \"a b\"\n  a foo"
+want_cursor = [0, 0]
+want_regs = {  }
+
+[[case]]
+text = ". WORLD a b }"
+cursor = [0, 3]
+tokens = ["%", ":s/\\<b/a b/<CR>", "3ge"]
+want_text = ". WORLD a a b }"
+want_cursor = [0, 0]
+want_regs = {  }
+
+[[case]]
+text = "\n"
+cursor = [1, 0]
+tokens = ["N", "dh", "d,", "V", "b", "E", "x", "j"]
+want_text = ""
+want_cursor = [0, 0]
+want_regs = { "\"" = "\n", "1" = "\n" }
+
+[[case]]
+text = "x1\nbaz  42  42  bar  -  WORLD"
+cursor = [0, 0]
+tokens = ["/\\<foo\\><CR>", "dd"]
+want_text = "baz  42  42  bar  -  WORLD"
+want_cursor = [0, 0]
+want_regs = { "\"" = "x1\n", "1" = "x1\n" }
+
+[[case]]
+text = "WORLD Hello = ... :"
+cursor = [0, 8]
+tokens = ["dG", "C<Tab>x<Esc>", "g~~", "g~~", "<CR>"]
+want_text = "    x"
+want_cursor = [0, 4]
+want_regs = { "\"" = "WORLD Hello = ... :\n", "1" = "WORLD Hello = ... :\n" }
+
+[[case]]
+text = "Hello  WORLD  ;  42  :  a_b\n\nHello  baz  ;"
+cursor = [2, 4]
+tokens = ["3caphello<Esc>"]
+want_text = "Hello  WORLD  ;  42  :  a_b\n\nHello  baz  ;\n"
+want_cursor = [3, 0]
+want_regs = {  }
+
+[[case]]
+text = "=  ;  ...  ,  a  qux \n\nfoo ... , \n  42 Hello Hello . ,\n  x1 bar b :\n  b"
+cursor = [5, 2]
+tokens = [":%s/x./X/<CR>", "qa", "b", "j", ",", "q", "@a", "{", "qa", "ge", "q", "@@"]
+want_text = "=  ;  ...  ,  a  quX\n\nfoo ... , \n  42 Hello Hello . ,\n  X bar b :\n  b"
+want_cursor = [0, 14]
+want_regs = { "a" = "ge" }
+
+[[case]]
+text = "b\n\na_b end; a b\n  Hello\nWORLD\n"
+cursor = [5, 0]
+tokens = [":s/x./yy/<CR>", "Cfoo.bar<Esc>", "Rfoo.bar<BS><BS><Esc>", "yTx", "w"]
+want_text = "b\n\na_b end; a b\n  Hello\nWORLD\nfoo.bafoo.b"
+want_cursor = [5, 10]
+want_regs = {  }
+
+[[case]]
+text = "  -  foo  qux  ...\n  i . bar ... WORLD\n\n;  bar  end;  =  ,  ;"
+cursor = [3, 12]
+tokens = ["3y2b", "ge", "S12<Esc>", "n"]
+want_text = "  -  foo  qux  ...\n  12\n\n;  bar  end;  =  ,  ;"
+want_cursor = [1, 3]
+want_regs = { "\"" = "  i . bar ... WORLD\n", "0" = "WORLD\n\n;  bar  end;", "1" = "  i . bar ... WORLD\n" }
+
+[[case]]
+text = ""
+cursor = [0, 0]
+tokens = ["<<", "ccx<CR>yy<Esc>", "\"adiw"]
+want_text = "x\n"
+want_cursor = [1, 0]
+want_regs = { "\"" = "yy", "1" = "\n", "a" = "yy" }
+
+[[case]]
+text = "x1 b qux ,\nb\nb ; x1\n= bar WORLD\n\n... , i"
+cursor = [5, 2]
+tokens = ["v", "l", ",", "o", "^", "<", "#", "\"cyw", "\"bp", ">B", "4<CR>"]
+want_text = "x1 b qux ,\nb\nb ; x1\n= bar WORLD\n\n    ... , i"
+want_cursor = [5, 6]
+want_regs = { "\"" = "i", "c" = "i" }
+
+[[case]]
+text = "  WORLD  bar  qux  :  x1  WORLD"
+cursor = [0, 26]
+tokens = ["o<Tab>x<BS><Esc>", "cchello<Esc>", " ", "V", "w", "rx", ":1<CR>"]
+want_text = "  WORLD  bar  qux  :  x1  WORLD\nxxxxxxxxx"
+want_cursor = [0, 0]
+want_regs = { "\"" = "    \n", "1" = "    \n" }
+
+[[case]]
+text = "\n\n    bar  baz  end; \na WORLD x1 , . WORLD"
+cursor = [0, 0]
+tokens = ["2gE", "4O12<CR>z<Esc>", "Ohello<Esc>", ">>", "ccq w e<CR>z<Esc>"]
+want_text = "12\nz\n12\nz\n12\nz\n12\n    q w e\n    z\nz\n\n\n    bar  baz  end; \na WORLD x1 , . WORLD"
+want_cursor = [8, 4]
+want_regs = { "\"" = "    hello\n", "1" = "    hello\n" }
+
+[[case]]
+text = "= - : - i\n= end; ; a x1 :\n  ; b , qux\n.  foo  Hello\nend; foo qux b WORLD bar\nend; ...\n= a_b b end;"
+cursor = [6, 6]
+tokens = ["cgea b<Esc>", ";", "fo"]
+want_text = "= - : - i\n= end; ; a x1 :\n  ; b , qux\n.  foo  Hello\nend; foo qux b WORLD bar\nend; ...\n= a_a b end;"
+want_cursor = [6, 6]
+want_regs = { "\"" = "b b", "-" = "b b" }
+
+[[case]]
+text = "a_b : .\nqux bar 'c d'"
+cursor = [1, 10]
+tokens = ["cGq w e<Esc>", "<C-r>"]
+want_text = "a_b : .\nq w e"
+want_cursor = [1, 4]
+want_regs = { "\"" = "qux bar 'c d'\n", "1" = "qux bar 'c d'\n" }
+
+[[case]]
+text = "end; =\ni  WORLD  i\n    foo  bar  .  a  42  a\na , baz\na  .  b  baz  x1 \nend; i"
+cursor = [4, 16]
+tokens = ["yB", "2G", "guu", "yh", "\"cx", "p"]
+want_text = "end; =\n i world  i\n    foo  bar  .  a  42  a\na , baz\na  .  b  baz  x1 \nend; i"
+want_cursor = [1, 1]
+want_regs = { "\"" = "i", "c" = "i" }
+
+[[case]]
+text = "... ; a_b x1 -\nbaz  42  end;\n  a_b WORLD foo i end; WORLD\ni  -  :\na_b WORLD ; . bar\n    : x1 ... WORLD\n    b = WORLD end; baz foo"
+cursor = [2, 6]
+tokens = ["j", "3r9", ":1,2s/o*b/X/g<CR>", "\"adw", "\"aP"]
+want_text = "... ; a_X x1 -\nXaz  42  end;\n  a_b WORLD foo i end; WORLD\ni  -  :\na_b WORLD ; . bar\n    : x1 ... WORLD\n    b = WORLD end; baz foo"
+want_cursor = [1, 4]
+want_regs = { "\"" = "Xaz  ", "a" = "Xaz  " }
+
+[[case]]
+text = "end;  foo  x1  end;  end;  a\n. 42 a x1\n  WORLD  -\n    , . i bar ...\n  Hello foo bar = foo"
+cursor = [1, 8]
+tokens = ["qa", "yyp", "q", "@a"]
+want_text = "end;  foo  x1  end;  end;  a\n. 42 a x1\n. 42 a x1\n. 42 a x1\n  WORLD  -\n    , . i bar ...\n  Hello foo bar = foo"
+want_cursor = [3, 0]
+want_regs = { "\"" = ". 42 a x1\n", "0" = ". 42 a x1\n", "a" = "yyp" }
+
+[[case]]
+text = "    . WORLD i foo i a_b\nend;\nb b foo b baz\nx1  qux\n;  b  foo  i\n: bar ; Hello ... b"
+cursor = [1, 0]
+tokens = ["v", "gg", ">", "/[ab]<CR>", "ctox<Esc>", "4<BS>"]
+want_text = "        . WORLD i foo i _b\n    end;\nb b foo b baz\nx1  qux\n;  b  foo  i\n: bar ; Hello ... b"
+want_cursor = [0, 20]
+want_regs = { "\"" = "a", "-" = "a" }
+
+[[case]]
+text = "  42\n    bar bar ; .\nHello  Hello  a_b  qux "
+cursor = [1, 9]
+tokens = ["O12<Esc>", "d/[ab]<CR>", "\"cdw", "V", "k", "0", "~"]
+want_text = "  42\n    1BAR ; .\nHello  Hello  a_b  qux "
+want_cursor = [0, 0]
+want_regs = { "\"" = "bar ", "1" = "2\n    ", "c" = "bar " }
