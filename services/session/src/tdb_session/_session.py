@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Self
 
 from tdb_contracts import (
     Action,
+    ChangeSet,
     Column,
     Connection,
     Decision,
@@ -20,23 +22,36 @@ from tdb_contracts import (
     SchemaSnapshot,
     ScriptDecision,
     Statement,
+    StatementReport,
     stricter,
 )
-from tdb_driver import ConnectionLost, DriverClosed, DriverError, TableDetail, open_driver
+from tdb_driver import (
+    ConnectionLost,
+    DriverClosed,
+    DriverError,
+    QueryCancelled,
+    TableDetail,
+    open_driver,
+    render_changes,
+)
 from tdb_guard import PolicyMismatch, evaluate_script
 from tdb_secrets import Secret, SecretStore
 from tdb_tunnel import make_tunnel
 
 from tdb_session import _open, _table
+from tdb_session._edits import EditTicket, confirm_text_of, history_statement, synthetic_statements
 from tdb_session._export import EXPORTABLE, ExportContext, execute_export
 from tdb_session._history import NOT_RUN, Clock, HistoryWriter, Recorder, action_for
 from tdb_session._plan import statements_for
 from tdb_session._run import Outcome, Run, RunContext, execute
 from tdb_session.api import (
     Confirmation,
+    ConfirmationRequired,
     ConnectFailed,
     DatabaseChanged,
     DatabaseError,
+    EditFailed,
+    EditResult,
     EventSink,
     ExportFormat,
     OnFailure,
@@ -103,6 +118,7 @@ class RealSession:
         self._run: Run | None = None
         self._plan: RunPlan | None = None
         self._plan_seq = 0
+        self._edit_ticket: EditTicket | None = None
         self._run_seq = 0
         self._generation = 0
         self._op_busy = False
@@ -629,7 +645,125 @@ class RealSession:
         with self._lock:
             self._chosen_db = name
             self._plan = None
+            self._edit_ticket = None
         self._emit(DatabaseChanged(name))
+
+    # ---- edición de filas ----
+
+    def preview_edits(self, change_set: ChangeSet) -> tuple[str, ...]:
+        self._check_open()
+        return self._render_edits(change_set)
+
+    def _render_edits(self, change_set: ChangeSet) -> tuple[str, ...]:
+        if not isinstance(change_set, ChangeSet):
+            raise TypeError("change_set debe ser ChangeSet")
+        try:
+            return render_changes(self.connection.engine, change_set)
+        except (DriverError, ValueError) as exc:
+            raise EditFailed(_open.scrub(exc, self._secrets())) from None
+
+    def apply_edits(
+        self, change_set: ChangeSet, confirmation: Confirmation | None = None
+    ) -> EditResult:
+        self._check_open()
+        with self._lock:
+            self._check_idle()
+        texts = self._render_edits(change_set)
+        statements = synthetic_statements(change_set, texts)
+        try:
+            current = evaluate_script(statements, self.environment, self.policy)
+        except PolicyMismatch as exc:
+            raise SessionError(str(exc)) from None
+        hist, redacted = history_statement(
+            self.connection.engine, change_set, lambda t: _open.scrub(t, self._secrets())
+        )
+        if current.action is Action.BLOCK:
+            self._record_edits(hist, redacted, current, HistoryOutcome.BLOCKED, False)
+            raise PlanRejected("la política del ambiente bloquea esta edición")
+        confirmed = self._authorize_edits(change_set, current, confirmation)
+        started = time.perf_counter()
+        try:
+            applied = self._op(lambda d: d.apply_changes(change_set))
+        except (SessionError, DriverClosed):
+            raise
+        except Exception as exc:  # noqa: BLE001
+            elapsed = time.perf_counter() - started
+            message = _open.scrub(exc, self._secrets())
+            outcome = (
+                HistoryOutcome.CANCELLED
+                if isinstance(exc, QueryCancelled)
+                else HistoryOutcome.FAILED
+            )
+            self._record_edits(hist, redacted, current, outcome, confirmed, elapsed, None, message)
+            if isinstance(exc, (ConnectionLost,)):
+                raise
+            if isinstance(exc, DriverError):
+                raise EditFailed(message, getattr(exc, "index", None)) from None
+            raise
+        elapsed = time.perf_counter() - started
+        self._record_edits(
+            hist, redacted, current, HistoryOutcome.COMPLETED, confirmed, elapsed, applied
+        )
+        return EditResult(int(applied), texts, elapsed)
+
+    def _authorize_edits(
+        self, change_set: ChangeSet, current: ScriptDecision, confirmation: Confirmation | None
+    ) -> bool:
+        required = current.action
+        if required is Action.ALLOW:
+            return False
+        expected = confirm_text_of(current)
+        with self._lock:
+            ticket = self._edit_ticket
+            if confirmation is None:
+                self._plan_seq += 1
+                self._edit_ticket = EditTicket(self._plan_seq, change_set, required)
+                raise ConfirmationRequired(
+                    "la política del ambiente exige confirmar esta edición",
+                    self._plan_seq,
+                    required,
+                    expected,
+                )
+            if (
+                not isinstance(confirmation, Confirmation)
+                or ticket is None
+                or confirmation.plan_id != ticket.plan_id
+                or ticket.change_set != change_set
+            ):
+                raise PlanRejected("la confirmación no corresponde a esta edición")
+            if required > ticket.action:
+                raise PlanRejected("la política cambió: la edición exige ahora más confirmación")
+            if required is Action.CONFIRM_TYPING_NAME and (
+                not isinstance(confirmation.typed, str) or confirmation.typed != expected
+            ):
+                raise PlanRejected("el texto de confirmación no coincide")
+            self._edit_ticket = None
+        return True
+
+    def _record_edits(
+        self,
+        hist: Statement,
+        redacted: bool,
+        decision: ScriptDecision,
+        outcome: HistoryOutcome,
+        confirmed: bool,
+        elapsed: float = 0.0,
+        applied: int | None = None,
+        error: str | None = None,
+    ) -> None:
+        if not self._history.enabled:
+            return
+        report = None
+        if outcome is not HistoryOutcome.BLOCKED:
+            report = StatementReport(hist, max(0.0, elapsed), applied, error)
+        self._history.statement(
+            hist,
+            decision.action,
+            outcome,
+            confirmed=confirmed,
+            report=report,
+            redacted=redacted,
+        )
 
     def begin(self) -> None:
         self._op(lambda d: d.begin())
@@ -687,6 +821,7 @@ class RealSession:
             self._password = self._passphrase = None
             self._state = SessionState.CLOSED
             self._plan = None
+            self._edit_ticket = None
         _open.close_quietly(driver, tunnel)
         self._emit(StateChanged(SessionState.CLOSED))
         self._closed_event.set()

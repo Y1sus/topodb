@@ -22,3 +22,7 @@ class ConfigError(ValueError):
         return ConfigError(
             self.file or file, self.line if self.line is not None else line, self.path, self.message
         )
+
+
+class ConfigChanged(ConfigError):
+    """El archivo cambió en disco desde que se leyó; no se escribió nada."""

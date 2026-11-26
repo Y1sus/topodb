@@ -20,7 +20,8 @@ from tdb_contracts import (
     Environment,
 )
 
-from tdb_config.errors import ConfigError
+from tdb_config.backup import backup_once, fingerprint
+from tdb_config.errors import ConfigChanged, ConfigError
 from tdb_config.locate import locate
 from tdb_config.lock import config_lock, ensure_dir
 from tdb_config.migrate import migrate
@@ -129,7 +130,7 @@ def _fsync_dir(directory: Path) -> None:
             os.close(fd)
 
 
-def write_atomic(path: Path, payload: str) -> None:
+def write_atomic(path: Path, payload: str, *, backup: bool = False) -> None:
     """Escritura atómica (temporal en el mismo directorio + os.replace), modo 0600, con lock."""
     parent = path.parent
     tmp = ""
@@ -139,6 +140,8 @@ def write_atomic(path: Path, payload: str) -> None:
         if created:
             parent.chmod(0o700)
         with config_lock(parent):
+            if backup:
+                backup_once(path)
             fd, tmp = tempfile.mkstemp(dir=parent, prefix=f".{path.name}.", suffix=".tmp")
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
                 os.fchmod(fh.fileno(), 0o600)
@@ -158,15 +161,36 @@ def write_atomic(path: Path, payload: str) -> None:
         raise
 
 
-def save(path: Path | str, config: Config) -> None:
-    write_atomic(Path(path), dumps(config))
+def save(path: Path | str, config: Config, *, backup: bool = False) -> None:
+    write_atomic(Path(path), dumps(config), backup=backup)
 
 
-def update(path: Path | str, change: Callable[[Config], Config]) -> Config:
-    """Leer-modificar-escribir bajo lock: `change` recibe la config vigente en disco."""
+def check_expected(path: Path, expected: str | None) -> None:
+    """ConfigChanged si la huella en disco no es `expected` (bajo el lock del llamador)."""
+    if expected is not None and fingerprint(path) != expected:
+        raise ConfigChanged(
+            path.name,
+            None,
+            "",
+            "el archivo cambió en disco desde que se leyó; recarga antes de guardar",
+        )
+
+
+def update(
+    path: Path | str,
+    change: Callable[[Config], Config],
+    *,
+    backup: bool = False,
+    expected: str | None = None,
+) -> Config:
+    """Leer-modificar-escribir bajo lock: `change` recibe la config vigente en disco.
+
+    Con `expected` (de `fingerprint`) lanza `ConfigChanged`, sin escribir, si el archivo cambió.
+    """
     path = Path(path)
     ensure_dir(path.parent)
     with config_lock(path.parent):
+        check_expected(path, expected)
         config = change(load(path))
-        save(path, config)
+        save(path, config, backup=backup)
     return config

@@ -54,6 +54,7 @@ class FakeCursor:
         self._rows = rows
         self.rowcount = rowcount
         self.elapsed = elapsed
+        self.warnings: tuple[str, ...] = ()
         self.closed = False
 
     def fetch(self, n: int | None = None) -> QueryResult:
@@ -86,7 +87,12 @@ class FakeDriver:
         fail_use: Iterable[str] = (),
         lost_use: Iterable[str] = (),
         database: str | None = None,
+        edit_error: BaseException | None = None,
+        warnings_on: dict[str, tuple[str, ...]] | None = None,
     ) -> None:
+        self.warnings_on = warnings_on or {}
+        self.edit_error = edit_error
+        self.edits: list[Any] = []
         self.fail_use = set(fail_use)
         self.lost_use = set(lost_use)
         self.database = database
@@ -158,7 +164,9 @@ class FakeDriver:
             cur = FakeCursor(COLS, [(i,) for i in range(5)], -1, self.latency)
             self._active = cur
             return cur
-        return FakeCursor((), [], 1, self.latency)
+        cur = FakeCursor((), [], 1, self.latency)
+        cur.warnings = self.warnings_on.get(text, ())
+        return cur
 
     def cancel(self) -> None:
         self.cancel_calls += 1
@@ -187,6 +195,16 @@ class FakeDriver:
         self.calls.append("rollback")
         self._release_active()
         self.in_transaction = False
+
+    def apply_changes(self, change_set: Any) -> int:
+        self._check()
+        self.calls.append("apply_changes")
+        self.edits.append(change_set)
+        if self.edit_error is not None:
+            if isinstance(self.edit_error, ConnectionLost):
+                self.lost = True
+            raise self.edit_error
+        return len(change_set.changes)
 
     def list_databases(self) -> list[str]:
         self._check()

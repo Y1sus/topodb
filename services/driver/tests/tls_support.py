@@ -188,8 +188,8 @@ def violations(
         out.append("debió fallar cerrado y conectó")
         return out
     if mode == "disabled":
-        if driver.tls_info() is not None:
-            out.append("disabled reporta TLS")
+        if not (driver.tls_info() or "").startswith("cifrado (oportunista"):
+            out.append("disabled no informa el cifrado oportunista real")
     elif driver.tls_info() is None:
         out.append("modo TLS sin cifrado negociado")
     {"mysql": _mysql, "mariadb": _mysql, "postgresql": _pg, "mongodb": _mongo}[engine](

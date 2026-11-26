@@ -102,7 +102,7 @@ def test_read_only_no_booleano():
 
 
 def test_version_futura():
-    e = err("# c\nschema_version = 7\n" + TEXT.split("\n", 1)[1])
+    e = err("# c\nschema_version = 8\n" + TEXT.split("\n", 1)[1])
     assert (e.path, e.line) == ("schema_version", 2)
     assert "más nueva" in e.message
 

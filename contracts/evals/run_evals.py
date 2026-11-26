@@ -27,6 +27,7 @@ from tdb_contracts import (  # noqa: E402
     RowChange,
     SchemaSnapshot,
     Statement,
+    StatementReport,
 )
 
 THRESHOLD = 1.0
@@ -81,6 +82,12 @@ KINDS: dict[str, dict[str, Any]] = {
         "valid": "snapshot_valid",
         "invalid": "snapshot_invalid",
         "required": {"engine", "database"},
+    },
+    "report": {
+        "cls": StatementReport,
+        "valid": "report_valid",
+        "invalid": "report_invalid",
+        "required": {"statement", "elapsed"},
     },
     "statement": {
         "cls": Statement,

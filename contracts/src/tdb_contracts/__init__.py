@@ -31,7 +31,7 @@ from tdb_contracts.environment import Environment
 from tdb_contracts.errors import ContractError
 from tdb_contracts.history import HistoryEntry, HistoryOutcome
 from tdb_contracts.policy import RULE_KEYS, Policy
-from tdb_contracts.report import StatementReport
+from tdb_contracts.report import MAX_WARNING_LEN, MAX_WARNINGS, StatementReport, clean_warnings
 from tdb_contracts.result import Column, QueryResult
 from tdb_contracts.risk import Action, Risk, stricter
 from tdb_contracts.statement import Statement, StatementKind
@@ -75,7 +75,10 @@ __all__ = [
     "SshTunnel",
     "Statement",
     "StatementKind",
+    "MAX_WARNINGS",
+    "MAX_WARNING_LEN",
     "StatementReport",
+    "clean_warnings",
     "Tunnel",
     "TunnelKind",
     "connections_from_list",

@@ -42,8 +42,8 @@ def path_of(cls, data):
     return exc.value.path
 
 
-def test_version_es_6():
-    assert SCHEMA_VERSION == 6
+def test_version_es_al_menos_6():
+    assert SCHEMA_VERSION >= 6
 
 
 def test_tls_por_defecto_se_omite_al_serializar():

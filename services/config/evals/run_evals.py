@@ -622,6 +622,39 @@ def _lock_timeout_and_release() -> bool:
             return ok
 
 
+def _editing_case() -> bool:
+    """.bak una sola vez, ConfigChanged sin escribir y plantillas que pasan load_dir."""
+    from tdb_config import (  # noqa: PLC0415
+        ConfigChanged,
+        apply_policy_template,
+        fingerprint,
+        policy_templates,
+        save_policies,
+    )
+
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        f = d / "connections.toml"
+        env = Environment("develop", "green", "strict")
+        save(f, Config(environments=(env,)))
+        save_policies(d / "policies.toml", apply_policy_template({}, "strict", "strict"))
+        fp = fingerprint(f)
+        original = f.read_bytes()
+        update(f, lambda c: c, backup=True, expected=fp)
+        update(f, lambda c: c, backup=True)
+        bak_ok = (d / "connections.toml.bak").read_bytes() == original
+        bak_ok = bak_ok and not (d / "connections.toml.bak.1").exists()
+        f.write_text(f.read_text() + "\n# manual\n")
+        before = f.read_bytes()
+        try:
+            update(f, lambda c: c, expected=fp)
+            changed = False
+        except ConfigChanged:
+            changed = f.read_bytes() == before
+        load_dir(d)
+        return bak_ok and changed and set(policy_templates()) == {"open", "strict", "read_only"}
+
+
 def run() -> dict[str, Any]:
     cases: list[tuple[str, bool]] = []
 
@@ -738,6 +771,7 @@ def run() -> dict[str, Any]:
             ok = False
         cases.append((f"lock_stress/{i}", ok))
     cases.append(("lock_timeout_y_liberacion", _lock_timeout_and_release()))
+    cases.append(("edicion_bak_y_cambio_externo", _editing_case()))
 
     passed = sum(ok for _, ok in cases)
     return {

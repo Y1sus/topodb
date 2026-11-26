@@ -54,6 +54,11 @@ def _v5_to_v6(data: dict[str, Any]) -> dict[str, Any]:
     return _restamp(data, 6)
 
 
+def _v6_to_v7(data: dict[str, Any]) -> dict[str, Any]:
+    """v7 agrega StatementReport.warnings (runtime); connections.toml solo cambia de versión."""
+    return _restamp(data, 7)
+
+
 # Clave = versión de origen; la función devuelve el documento en origen + 1.
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -61,6 +66,7 @@ MIGRATIONS: dict[int, Migration] = {
     3: _v3_to_v4,
     4: _v4_to_v5,
     5: _v5_to_v6,
+    6: _v6_to_v7,
 }
 
 

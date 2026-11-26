@@ -1,0 +1,6 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Reporte mínimo, sin advertencias.
+elapsed = 0.5
+
+[statement]
+text = "SELECT 1"

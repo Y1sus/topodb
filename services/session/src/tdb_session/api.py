@@ -10,6 +10,7 @@ from typing import Protocol
 
 from tdb_contracts import (
     Action,
+    ChangeSet,
     Column,
     Connection,
     Environment,
@@ -31,6 +32,11 @@ class ConnectFailed(SessionError):
     """No se pudo abrir la sesión (secreto, túnel o driver); el mensaje no incluye credenciales."""
 
 
+class SecretStoreError(SessionError):
+    """`store_password` no guardó: referencia o valor inválidos, o llavero no disponible o con
+    fallo. El mensaje nunca incluye el valor."""
+
+
 class PasswordCancelled(SessionError):
     """El password_prompt la lanza cuando el usuario cancela el diálogo."""
 
@@ -41,6 +47,28 @@ class ConnectCancelled(ConnectFailed):
 
 class PlanRejected(SessionError):
     """run() se niega: plan bloqueado, confirmación faltante o incorrecta, o plan ajeno/viejo."""
+
+
+class ConfirmationRequired(PlanRejected):
+    """`apply_edits` exige confirmar antes de escribir: la política del ambiente pide `confirm` o
+    `confirm_typing_name`. Trae lo que la tui necesita para el diálogo; se reintenta
+    `apply_edits(change_set, Confirmation(plan_id, typed))` con el MISMO ChangeSet."""
+
+    def __init__(self, message: str, plan_id: int, action: Action, confirm_text: str | None):
+        super().__init__(message)
+        self.plan_id = plan_id
+        self.action = action
+        self.confirm_text = confirm_text
+
+
+class EditFailed(SessionError):
+    """`apply_edits` no aplicó nada (rollback): el servidor rechazó un cambio, afectó 0 o más de
+    1 fila, o el cambio no es editable. `index` es la posición (desde 0) del cambio, si se sabe.
+    El mensaje nombra la clave y no incluye credenciales."""
+
+    def __init__(self, message: str, index: int | None = None) -> None:
+        super().__init__(message)
+        self.index = index
 
 
 class SessionBusy(SessionError):
@@ -118,6 +146,16 @@ class RunPlan:
 class Confirmation:
     plan_id: int
     typed: str | None = None
+
+
+@dataclass(frozen=True)
+class EditResult:
+    """Ediciones confirmadas por el servidor: `applied` cambios (cada uno afectó 1 fila),
+    `statements` el SQL o mongosh exacto de cada cambio (solo para mostrar) y `elapsed` en s."""
+
+    applied: int
+    statements: tuple[str, ...]
+    elapsed: float
 
 
 @dataclass(frozen=True)
@@ -319,6 +357,33 @@ class Session(Protocol):
         overwrite: bool = False,
     ) -> RunHandle: ...
 
+    def preview_edits(self, change_set: ChangeSet) -> tuple[str, ...]:
+        """SQL (o mongosh) exacto de cada cambio, con los valores como literales ya escapados.
+
+        SOLO para mostrar: nunca se ejecuta (apply_edits usa consultas parametrizadas). Puro: no
+        toca el servidor ni lanza SessionBusy; sí SessionClosed. Un cambio no editable (MongoDB:
+        campo `$x` o `a.b`, entero de más de 64 bits) lanza `EditFailed`.
+        """
+        ...
+
+    def apply_edits(
+        self, change_set: ChangeSet, confirmation: Confirmation | None = None
+    ) -> EditResult:
+        """Aplica el ChangeSet en UNA transacción (todo o nada); bloqueante: llamar desde un worker.
+
+        Pasa por el guard como UPDATE/INSERT/DELETE con riesgo `write` (una escritura con clave
+        completa no es «sin WHERE»). `read_only` y `block` -> `PlanRejected` (historial BLOCKED).
+        Con `confirm` o `confirm_typing_name` y `confirmation=None` lanza `ConfirmationRequired`
+        (con `plan_id`, `action`, `confirm_text`); se reintenta con
+        `Confirmation(exc.plan_id, typed)` y el mismo ChangeSet (otra confirmación: PlanRejected).
+        Cada UPDATE/DELETE/INSERT debe afectar exactamente 1 fila; si no (o el servidor falla):
+        rollback y `EditFailed`. MongoDB: varios cambios exigen conjunto de réplicas (si no,
+        `EditFailed` sin aplicar nada); un cambio solo es atómico. Escribe UNA entrada de
+        historial por ChangeSet (valores recortados a 80 caracteres y redactados). SessionBusy con
+        otra operación en curso; ConnectionLost como `list_tables` (la sesión pasa a LOST).
+        """
+        ...
+
     def schema_snapshot(self, database: str | None = None) -> SchemaSnapshot: ...
 
     def list_databases(self) -> list[str]: ...
@@ -434,13 +499,17 @@ PasswordPrompt = Callable[[], "str | PasswordAnswer"]
 SessionFactory = Callable[..., Session]
 
 __all__ = [
+    "ConfirmationRequired",
     "ConnectCancelled",
     "DatabaseChanged",
     "DatabaseError",
     "ConnectFailed",
     "Confirmation",
+    "EditFailed",
+    "EditResult",
     "EventSink",
     "HistoryFailed",
+    "SecretStoreError",
     "StoredPasswordRejected",
     "ExportFinished",
     "ExportFormat",

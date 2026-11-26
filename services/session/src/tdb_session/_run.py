@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from tdb_contracts import HistoryOutcome, Statement, StatementReport
+from tdb_contracts import HistoryOutcome, Statement, StatementReport, clean_warnings
 from tdb_driver import ConnectionLost, DriverClosed, QueryCancelled
 
 from tdb_session._cursor import SessionCursor
@@ -98,6 +98,13 @@ def _rows_affected(count: Any) -> int | None:
     return None
 
 
+def _warnings(ctx: RunContext, cursor: Any) -> tuple[str, ...]:
+    found = getattr(cursor, "warnings", ())
+    if not isinstance(found, (list, tuple)):
+        return ()
+    return clean_warnings([ctx.scrub(w) for w in found if isinstance(w, str)])
+
+
 def _elapsed(cursor: Any, wall: float) -> float:
     value = getattr(cursor, "elapsed", None)
     if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
@@ -156,6 +163,7 @@ def execute(ctx: RunContext, out: Outcome) -> None:
                 elapsed=_elapsed(cursor, wall),
                 rows_affected=_rows_affected(getattr(cursor, "rowcount", None)),
                 error=error,
+                warnings=_warnings(ctx, cursor),
             )
             out.reports.append(report)
             if ctx.record is not None:

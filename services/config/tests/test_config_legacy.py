@@ -128,7 +128,7 @@ def test_entrada_con_version_no_entera():
 
 
 def test_version_futura_del_archivo():
-    e = err("# c\nschema_version = 7\n")
+    e = err("# c\nschema_version = 8\n")
     assert (e.path, e.line) == ("schema_version", 2)
     assert "más nueva" in e.message
 

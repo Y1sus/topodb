@@ -10,7 +10,7 @@ from tdb_contracts import SCHEMA_VERSION, Engine, TlsMode
 
 VALID_DIR = Path(__file__).parent.parent / "evals" / "valid"
 LEGACY_V5 = sorted(VALID_DIR.glob("legacy_v5_*.toml"))
-LEGACY_ALL = sorted(VALID_DIR.glob("legacy_v[12345]_*.toml"))
+LEGACY_ALL = sorted(VALID_DIR.glob("legacy_v[123456]_*.toml"))
 STAMPED = VALID_DIR / "legacy_v5_stamped.toml"
 
 
@@ -19,8 +19,8 @@ def raw(path: Path) -> dict:
 
 
 def test_version_y_registro():
-    assert SCHEMA_VERSION == 6
-    assert sorted(MIGRATIONS) == [1, 2, 3, 4, 5]
+    assert SCHEMA_VERSION >= 6
+    assert {1, 2, 3, 4, 5} <= set(MIGRATIONS)
     assert [p.name for p in LEGACY_V5] == [
         "legacy_v5_empty.toml",
         "legacy_v5_header_only.toml",
@@ -29,12 +29,12 @@ def test_version_y_registro():
 
 
 @pytest.mark.parametrize("fixture", LEGACY_ALL, ids=lambda p: p.name)
-def test_legacy_se_guarda_como_v6_estable(fixture, tmp_path):
+def test_legacy_se_guarda_en_la_vigente_estable(fixture, tmp_path):
     cfg = load(fixture)
     p = tmp_path / "connections.toml"
     save(p, cfg)
     first = p.read_text()
-    assert tomllib.loads(first)["schema_version"] == 6
+    assert tomllib.loads(first)["schema_version"] == SCHEMA_VERSION
     assert first.count("schema_version") == 1
     assert load(p) == cfg and dumps(cfg) == first
 
@@ -42,8 +42,8 @@ def test_legacy_se_guarda_como_v6_estable(fixture, tmp_path):
 def test_migracion_v5_estampada_sube_cada_entrada():
     out = migrate(raw(STAMPED))
     entries = out["connections"] + out["environments"]
-    assert out["schema_version"] == 6 and len(entries) == 6
-    assert all(e["schema_version"] == 6 for e in entries)
+    assert out["schema_version"] == SCHEMA_VERSION and len(entries) == 6
+    assert all(e["schema_version"] == SCHEMA_VERSION for e in entries)
 
 
 @pytest.mark.parametrize("fixture", LEGACY_V5, ids=lambda p: p.name)
@@ -111,9 +111,3 @@ def test_error_de_tls_lleva_linea_y_ruta():
         loads(text)
     assert info.value.path == "connections[1].tls.mode"
     assert text.split("\n")[info.value.line - 1].startswith("mode = ")
-
-
-def test_version_7_es_futura():
-    with pytest.raises(ConfigError, match="más nueva") as info:
-        loads("# c\nschema_version = 7\n")
-    assert (info.value.path, info.value.line) == ("schema_version", 2)

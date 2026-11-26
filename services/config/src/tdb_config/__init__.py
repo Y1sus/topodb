@@ -1,6 +1,19 @@
 # Autor: Jesús Montalvo | jmontalvo_m@outlook.com
 # Servicio config de tdb: lectura, validación y guardado de los TOML de configuración.
-from tdb_config.errors import ConfigError
+from tdb_config.backup import backup_once, fingerprint
+from tdb_config.edit import (
+    add_environment,
+    apply_policy_template,
+    clean_tls,
+    duplicate_connection,
+    move_connection,
+    policy_templates,
+    remove_environment,
+    rename_folder,
+    slugify_id,
+    update_environment,
+)
+from tdb_config.errors import ConfigChanged, ConfigError
 from tdb_config.io import dumps, load, loads, save, to_data, update
 from tdb_config.keymap import keymap_path, load_keymap, loads_keymap
 from tdb_config.locate import locate
@@ -36,6 +49,19 @@ from tdb_config.policies import (
 )
 
 __all__ = [
+    "backup_once",
+    "fingerprint",
+    "add_environment",
+    "apply_policy_template",
+    "clean_tls",
+    "duplicate_connection",
+    "move_connection",
+    "policy_templates",
+    "remove_environment",
+    "rename_folder",
+    "slugify_id",
+    "update_environment",
+    "ConfigChanged",
     "DEFAULT_TIMEOUT",
     "LOCK_FILE",
     "CONNECTIONS_FILE",

@@ -1,0 +1,87 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Fixture legacy: forma de v6 con versión en cada entrada.
+schema_version = 6
+
+[[environments]]
+schema_version = 6
+name = "local"
+color = "green"
+policy = "relaxed"
+
+[[environments]]
+schema_version = 6
+name = "production"
+color = "#ff0000"
+policy = "strict"
+
+[[connections]]
+schema_version = 6
+id = "local-pg"
+name = "Local PG"
+folder = "Local"
+engine = "postgresql"
+host = "localhost"
+port = 5432
+user = "postgres"
+environment = "local"
+database = "app_dev"
+secret_ref = "tdb/local-pg"
+
+[connections.tunnel]
+kind = "none"
+
+[[connections]]
+schema_version = 6
+id = "prod-my"
+name = "Prod MySQL"
+folder = "Production/Clientes"
+engine = "mysql"
+host = "10.0.0.5"
+port = 3306
+user = "app"
+environment = "production"
+database = "Ventas 2024"
+secret_ref = "tdb/prod-my"
+
+[connections.tunnel]
+kind = "ssh"
+
+[connections.tunnel.ssh]
+host = "bastion.example.com"
+port = 2222
+user = "deploy"
+jump = "jump1,jump2:2200"
+identity_file = "~/.ssh/id_ed25519"
+
+[[connections]]
+schema_version = 6
+id = "prod-maria"
+name = "Prod Maria (SOCKS)"
+folder = "Production/Clientes/Sur"
+engine = "mariadb"
+host = "db.internal"
+port = 3306
+user = "ro"
+environment = "production"
+
+[connections.tunnel]
+kind = "proxy"
+
+[connections.tunnel.proxy]
+host = "127.0.0.1"
+port = 1080
+
+[[connections]]
+schema_version = 6
+id = "dev-mongo"
+name = "Dev Mongo"
+folder = "Develop"
+engine = "mongodb"
+host = "localhost"
+port = 27017
+user = "root"
+environment = "local"
+database = "admin"
+
+[connections.tunnel]
+kind = "none"

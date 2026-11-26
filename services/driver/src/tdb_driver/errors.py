@@ -31,6 +31,24 @@ class InvalidDatabaseName(StatementRejected, ValueError):
     """Nombre de base rechazado sin tocar el servidor (vacío, control o demasiado largo)."""
 
 
+class EditError(QueryError):
+    """Un cambio de `apply_changes` falló o no afectó exactamente 1 fila; no se aplicó nada.
+
+    `index` es la posición (desde 0) del cambio en el ChangeSet; el mensaje lleva la clave.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        index: int | None = None,
+        code: int | None = None,
+        sqlstate: str | None = None,
+    ) -> None:
+        self.index = index
+        super().__init__(message, code=code, sqlstate=sqlstate)
+
+
 class QueryCancelled(DriverError):
     def __init__(
         self,

@@ -61,6 +61,7 @@ class HistoryWriter:
         confirmed: bool = False,
         report: StatementReport | None = None,
         error: str | None = None,
+        redacted: bool = False,
     ) -> None:
         recorder = self._recorder
         if recorder is None:
@@ -79,6 +80,7 @@ class HistoryWriter:
                     risks=statement.risks,
                     tables=statement.tables,
                     confirmed=confirmed,
+                    redacted=redacted,
                     rows_affected=None if report is None else report.rows_affected,
                     elapsed=None if report is None else report.elapsed,
                     error=error if report is None else report.error,

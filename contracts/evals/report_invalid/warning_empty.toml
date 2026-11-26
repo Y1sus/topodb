@@ -1,0 +1,10 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Advertencia vacía.
+expect_path = "warnings[0]"
+
+[data]
+elapsed = 0
+warnings = [""]
+
+[data.statement]
+text = "SELECT 1"

@@ -166,7 +166,30 @@ def mongo_options(spec: TlsSpec) -> dict[str, Any]:
 
 # ---- Mensajes ------------------------------------------------------------------------------
 
+_CLIENT_CERT_REJECTED = (
+    "el servidor rechazó el certificado de cliente (otra CA, vencido o ausente): "
+    "revisa client_cert_file y client_key_file"
+)
+
 _TEXT_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (
+        (
+            "alert unknown ca",
+            "alert bad certificate",
+            "alert certificate unknown",
+            "alert certificate required",
+            "alert certificate revoked",
+            "alert certificate expired",
+            "alert unsupported certificate",
+            "alert_unknown_ca",
+            "alert_bad_certificate",
+            "alert_certificate_unknown",
+            "alert_certificate_required",
+            "alert_certificate_revoked",
+            "alert_certificate_expired",
+        ),
+        _CLIENT_CERT_REJECTED,
+    ),
     (("certificate has expired", "certificate is expired"), "el certificado del servidor venció"),
     (("not yet valid",), "el certificado del servidor aún no es válido"),
     (
@@ -244,4 +267,19 @@ def explain(exc: BaseException, spec: TlsSpec | None) -> str | None:
         return "falló el handshake TLS"
     if any(isinstance(e, (FileNotFoundError, PermissionError, IsADirectoryError)) for e in chain):
         return "no se pudo leer un archivo de certificado o llave (revisa las rutas de TLS)"
+    return None
+
+
+def explain_mongo_closed(exc: BaseException, spec: TlsSpec | None) -> str | None:
+    """pymongo reporta «connection closed» cuando el servidor corta el handshake TLS."""
+    text = " ".join(str(e) for e in _chain(exc)).lower()
+    if "connection closed" not in text:
+        return None
+    if spec is None:
+        return (
+            "el servidor cerró la conexión: lo más probable es que exija TLS; "
+            "usa required, verify_ca o verify_full"
+        )
+    if spec.client_cert_file:
+        return _CLIENT_CERT_REJECTED
     return None

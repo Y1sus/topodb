@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import threading
 from contextlib import contextmanager
+from types import SimpleNamespace
 from typing import Any
 
 import psycopg
@@ -39,10 +40,12 @@ class Result:
         cols: list[tuple[str, int, str]] | None = None,
         rows: list[tuple[Any, ...]] | None = None,
         rowcount: int = -1,
+        warnings: list[Any] | None = None,
     ) -> None:
         self.cols = cols or []
         self.rows = rows or []
         self.rowcount = rowcount
+        self.warnings = warnings or []
 
 
 def table(n: int) -> Result:
@@ -133,6 +136,8 @@ class FakeMyCursor:
             tuple((n, t, None, None, None, None, None) for n, t, _ in res.cols) or None
         )
         self.rowcount = -1 if res.cols else res.rowcount
+        self.warning_count = len(res.warnings)
+        self.conn.last_warnings = list(res.warnings)
         self._rows, self._pos = list(res.rows), 0
         return self.rowcount
 
@@ -160,6 +165,11 @@ class FakeMyConn:
         self.db: str | None = None
         self.closed = False
         self.cursors: list[FakeMyCursor] = []
+        self.last_warnings: list[Any] = []
+
+    def show_warnings(self) -> list[Any]:
+        self.server.log.append((self.id, "SHOW WARNINGS", None))
+        return list(self.last_warnings)
 
     def thread_id(self) -> int:
         return self.id
@@ -275,6 +285,11 @@ class FakePgCursor:
         self.description = cols or None
         self.rowcount = -1 if self.name else res.rowcount
         self._rows, self._pos = list(res.rows), 0
+        for sev, msg in res.warnings:
+            for handler in conn.notice_handlers:
+                handler(
+                    SimpleNamespace(severity=sev, severity_nonlocalized=sev, message_primary=msg)
+                )
         return self
 
     @staticmethod
@@ -319,6 +334,10 @@ class FakePgConn:
         self.piped = False
         self.used = False
         self.queued = 0
+        self.notice_handlers: list[Any] = []
+
+    def add_notice_handler(self, handler: Any) -> None:
+        self.notice_handlers.append(handler)
 
     def cursor(self, name: str | None = None) -> FakePgCursor:
         return FakePgCursor(self, name)

@@ -130,10 +130,37 @@ class FakeDatabase:
         return FakeCollection(self.server, self.name, name)
 
 
+class FakeSession:
+    def __init__(self, server: FakeMongoServer) -> None:
+        self.server = server
+
+    def __enter__(self) -> FakeSession:
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        return None
+
+    def start_transaction(self) -> Any:
+        server = self.server
+        server.calls.append(("tx_start", "", None, (), {}))
+
+        class _Tx:
+            def __enter__(self) -> None:
+                return None
+
+            def __exit__(self, kind: Any, *rest: Any) -> None:
+                server.calls.append(("tx_abort" if kind else "tx_commit", "", None, (), {}))
+
+        return _Tx()
+
+
 class FakeMongoClient:
     def __init__(self, server: FakeMongoServer) -> None:
         self.server = server
         self.closed = False
+
+    def start_session(self) -> FakeSession:
+        return FakeSession(self.server)
 
     @property
     def admin(self) -> FakeDatabase:

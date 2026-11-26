@@ -117,7 +117,7 @@ def test_entrada_v3_en_archivo_v2_es_error():
     assert info.value.path == "environments[0].schema_version"
 
 
-def test_version_7_es_futura():
+def test_version_8_es_futura():
     with pytest.raises(ConfigError, match="más nueva") as info:
-        loads("schema_version = 7\n")
+        loads("schema_version = 8\n")
     assert (info.value.path, info.value.line) == ("schema_version", 1)

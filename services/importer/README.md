@@ -2,7 +2,7 @@
 <!-- Servicio importer: importa conexiones de DataGrip a connections.toml y policies.toml. -->
 # importer
 
-Importa las conexiones de un proyecto DataGrip a tdb. Depende de `contracts` y `config`. Todo el XML se lee con `defusedxml` (sin DTD, entidades ni recursos externos).
+Importa las conexiones de un proyecto DataGrip a topodb. Depende de `contracts` y `config`. Todo el XML se lee con `defusedxml` (sin DTD, entidades ni recursos externos).
 
 ## Uso
 
@@ -29,7 +29,7 @@ apply_import(res, config_dir, merge=False, write_policies=True)
 
 ## Mapeo
 
-| DataGrip | tdb |
+| DataGrip | topodb |
 |---|---|
 | `name` | `name`; `id` = slug (minúsculas, sin acentos, no `[a-z0-9]` -> `-`, máx. 64), único con `-2`, `-3` |
 | `group` | `folder` tal cual; `environment` = slug del grupo (Local, Develop, Production -> `local`, `develop`, `production`) |
@@ -57,11 +57,11 @@ SSH: `KEY_PAIR` usa `keyPath` (con `$USER_HOME$` y `~` expandidos); `OPEN_SSH` u
 - Las contraseñas no son importables: DataGrip las guarda cifradas (`master_key`) fuera de los XML. Hay que capturarlas una vez y guardarlas en el keyring bajo `secret_ref`.
 - Variante por equipo: por defecto se lee `dataSources.local.xml`; otra con `--local-file`.
 - `remarks` no se importa.
-- `--no-policies` sin un `policies.toml` previo deja ambientes que apuntan a políticas inexistentes: `apply_import` lo avisa y tdb no abre ese directorio hasta crearlo.
+- `--no-policies` sin un `policies.toml` previo deja ambientes que apuntan a políticas inexistentes: `apply_import` lo avisa y topodb no abre ese directorio hasta crearlo.
 - Los nombres se imprimen con los caracteres de control sustituidos por `?`.
 - IPv6 literal en el jdbc-url (`[::1]`) se importa con el host sin corchetes. URLs con varios hosts se saltan.
 - Con `OPEN_SSH` el puerto de la config SSH de DataGrip se pasa explícito y puede pisar el `Port` de `~/.ssh/config`.
-- Con jump host de `~/.ssh/config` se usa el alias tal cual; tdb no lo interpreta.
+- Con jump host de `~/.ssh/config` se usa el alias tal cual; topodb no lo interpreta.
 
 ## Pruebas y evals
 

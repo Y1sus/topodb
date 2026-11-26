@@ -16,8 +16,10 @@ from bson.codec_options import DatetimeConversion
 from pymongo import IndexModel, ReturnDocument
 from pymongo import errors as mongo_errors
 from tdb_contracts import (
+    ChangeSet,
     Column,
     ColumnSchema,
+    EditKind,
     Engine,
     IndexSchema,
     SchemaSnapshot,
@@ -27,10 +29,12 @@ from tdb_contracts import (
 
 from tdb_driver.base import LOST_PREFIX, Driver
 from tdb_driver.ddl import mongo_ddl
+from tdb_driver.edits import MongoStep, mongo_step
 from tdb_driver.errors import (
     ConnectError,
     ConnectionLost,
     DriverError,
+    EditError,
     InvalidDatabaseName,
     QueryCancelled,
     QueryError,
@@ -39,7 +43,7 @@ from tdb_driver.errors import (
 from tdb_driver.mongo_rows import columns_for, doc_row, infer, joined_type, type_name
 from tdb_driver.mongo_script import Plan, check_db_name, parse_script
 from tdb_driver.schema import TableDetail, detail
-from tdb_driver.tls import mongo_options
+from tdb_driver.tls import explain_mongo_closed, mongo_options
 
 log = logging.getLogger("tdb_driver")
 
@@ -54,6 +58,7 @@ AUTH_FAILED = 18
 INTERRUPTED = frozenset({11601, 237})
 SHUTDOWN = frozenset({11600, 91})
 SQLSTATE_AUTH = "28000"
+ILLEGAL_OPERATION = 20
 
 
 def pairs(spec: Any) -> Any:
@@ -67,6 +72,12 @@ def _mapped(options: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
         target = names.get(key, key)
         out[target] = pairs(value) if key in ("hint", "sort") else value
     return out
+
+
+def _no_transactions(exc: BaseException) -> bool:
+    return isinstance(exc, mongo_errors.OperationFailure) and (
+        exc.code == ILLEGAL_OPERATION and "Transaction numbers" in str(exc)
+    )
 
 
 class _Client:
@@ -100,6 +111,7 @@ class _MongoRaw:
         fetch_size: int,
         *,
         rowcount: int | None = None,
+        warnings: Sequence[str] = (),
         default_columns: tuple[str, ...] = ("_id",),
     ) -> None:
         self._source = source
@@ -117,6 +129,7 @@ class _MongoRaw:
         self._names = list(c.name for c in self.columns)
         self._known = set(self._names)
         self.rowcount = rowcount
+        self.warnings = tuple(warnings)
 
     def fetchmany(self, n: int) -> Sequence[Sequence[Any]]:
         docs: list[dict[str, Any]] = []
@@ -160,8 +173,23 @@ def _table(rows: Iterable[dict[str, Any]], fetch_size: int, **kw: Any) -> _Mongo
     return _MongoRaw(iter(list(rows)), None, fetch_size, **kw)
 
 
-def _one(doc: dict[str, Any], fetch_size: int, rowcount: int | None = None) -> _MongoRaw:
-    return _table([doc], fetch_size, rowcount=rowcount)
+def _one(
+    doc: dict[str, Any],
+    fetch_size: int,
+    rowcount: int | None = None,
+    warnings: Sequence[str] = (),
+) -> _MongoRaw:
+    return _table([doc], fetch_size, rowcount=rowcount, warnings=warnings)
+
+
+def _write_warnings(res: Any) -> tuple[str, ...]:
+    """`writeConcernError` de la respuesta de una escritura (si el servidor lo informó)."""
+    raw = getattr(res, "raw_result", None)
+    err = raw.get("writeConcernError") if isinstance(raw, dict) else None
+    if not err:
+        return ()
+    detail = err.get("errmsg") if isinstance(err, dict) else None
+    return (f"writeConcernError: {detail or err}",)
 
 
 class MongoDriver(Driver):
@@ -225,15 +253,19 @@ class MongoDriver(Driver):
 
     def _negotiated_tls(self, raw: Any) -> str | None:
         pool = getattr(getattr(raw, "options", None), "pool_options", None)
-        if pool is not None and getattr(pool, "_ssl_context", True) is None:
+        ctx = getattr(pool, "_ssl_context", None if self._tls is None else True)
+        if ctx is None or (pool is None and self._tls is None):
             return None
-        return f"TLS, {self._tls.mode.value}" if self._tls else None
+        return self._tls_label("TLS")
 
     def _translate_connect(self, exc: BaseException) -> ConnectError | None:
         tls_err = self._tls_error(exc)
         if tls_err is not None:
             return tls_err
         where = f"{self._host}:{self._port}"
+        closed = explain_mongo_closed(exc, self._tls)
+        if closed is not None:
+            return ConnectError(f"no se pudo conectar a {where}: {closed}")
         if isinstance(exc, mongo_errors.OperationFailure):
             code = exc.code
             if code == AUTH_FAILED:
@@ -372,7 +404,10 @@ class MongoDriver(Driver):
         )
         res = self._coll(plan).insert_one(plan.args["doc"], comment=token, **kw)
         return _one(
-            {"acknowledged": bool(res.acknowledged), "insertedId": res.inserted_id}, fetch_size, 1
+            {"acknowledged": bool(res.acknowledged), "insertedId": res.inserted_id},
+            fetch_size,
+            1,
+            _write_warnings(res),
         )
 
     def _op_insert_many(self, plan: Plan, fetch_size: int, token: str) -> _MongoRaw:
@@ -386,7 +421,7 @@ class MongoDriver(Driver):
             "insertedCount": len(ids),
             "insertedIds": ids,
         }
-        return _one(doc, fetch_size, len(ids))
+        return _one(doc, fetch_size, len(ids), _write_warnings(res))
 
     _WRITE_NAMES = {
         "bypassDocumentValidation": "bypass_document_validation",
@@ -406,7 +441,12 @@ class MongoDriver(Driver):
             "modifiedCount": modified,
             "upsertedId": upserted,
         }
-        return _one(doc, fetch_size, modified + (1 if upserted is not None else 0))
+        return _one(
+            doc,
+            fetch_size,
+            modified + (1 if upserted is not None else 0),
+            _write_warnings(res),
+        )
 
     def _op_update_one(self, plan: Plan, fetch_size: int, token: str) -> _MongoRaw:
         return self._update_like(plan, "update_one", "update", fetch_size, token)
@@ -421,7 +461,8 @@ class MongoDriver(Driver):
         kw = _mapped(plan.args["options"], {})
         res = getattr(self._coll(plan), method)(plan.args["filter"], comment=token, **kw)
         n = int(res.deleted_count)
-        return _one({"acknowledged": bool(res.acknowledged), "deletedCount": n}, fetch_size, n)
+        doc = {"acknowledged": bool(res.acknowledged), "deletedCount": n}
+        return _one(doc, fetch_size, n, _write_warnings(res))
 
     def _op_delete_one(self, plan: Plan, fetch_size: int, token: str) -> _MongoRaw:
         return self._delete_like(plan, "delete_one", fetch_size, token)
@@ -545,6 +586,44 @@ class MongoDriver(Driver):
 
     def _begin(self) -> None:
         raise DriverError("MongoDB no admite transacciones en tdb")
+
+    def _apply(self, cs: ChangeSet) -> int:
+        """Un cambio es atómico por sí solo; varios exigen transacción (conjunto de réplicas)."""
+        steps = [mongo_step(change) for change in cs.changes]
+        coll = self._raw[self._dbname(database=cs.database)][cs.table]
+        if len(steps) == 1:
+            self._edit_steps(coll, cs, steps, None)
+            return 1
+        with self._raw.start_session() as session, session.start_transaction():
+            self._edit_steps(coll, cs, steps, session)
+        return len(steps)
+
+    def _edit_steps(self, coll: Any, cs: ChangeSet, steps: list[MongoStep], session: Any) -> None:
+        total = len(steps)
+        for index, (change, step) in enumerate(zip(cs.changes, steps, strict=True)):
+            self._check_edit_cancel()
+            try:
+                if step.kind is EditKind.INSERT:
+                    coll.insert_one(dict(step.values), session=session)
+                    continue
+                found = int(coll.count_documents(step.flt, limit=2, session=session))
+                self._check_affected(found, index, total, change)
+                if step.kind is EditKind.DELETE:
+                    done = coll.delete_one(step.flt, session=session).deleted_count
+                else:
+                    done = coll.update_one(
+                        step.flt, {"$set": step.values}, session=session
+                    ).matched_count
+                self._check_affected(done, index, total, change)
+            except EditError:
+                raise
+            except BaseException as exc:
+                if _no_transactions(exc):
+                    raise QueryError(
+                        "este MongoDB no admite transacciones (no es un conjunto de réplicas): "
+                        "solo se puede aplicar un cambio a la vez; no se aplicó nada"
+                    ) from None
+                raise self._edit_error(exc, index, total, change) from None
 
     def begin(self) -> None:
         raise DriverError("MongoDB no admite transacciones en tdb")

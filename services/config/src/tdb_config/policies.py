@@ -10,7 +10,7 @@ import tomli_w
 from tdb_contracts import SCHEMA_VERSION, ContractError, Policy, Risk
 
 from tdb_config.errors import ConfigError
-from tdb_config.io import load, parse_toml, read_text, write_atomic
+from tdb_config.io import check_expected, load, parse_toml, read_text, write_atomic
 from tdb_config.locate import locate, locate_key
 from tdb_config.lock import config_lock, ensure_dir
 from tdb_config.migrate import migrate
@@ -99,8 +99,8 @@ def dumps_policies(policies: dict[str, Policy]) -> str:
     return tomli_w.dumps(to_policies_data(policies))
 
 
-def save_policies(path: Path | str, policies: dict[str, Policy]) -> None:
-    write_atomic(Path(path), dumps_policies(policies))
+def save_policies(path: Path | str, policies: dict[str, Policy], *, backup: bool = False) -> None:
+    write_atomic(Path(path), dumps_policies(policies), backup=backup)
 
 
 def check_references(config: Config, policies: dict[str, Policy]) -> None:
@@ -125,12 +125,17 @@ def load_dir(directory: Path | str) -> tuple[Config, dict[str, Policy]]:
 
 
 def update_policies(
-    path: Path | str, change: Callable[[dict[str, Policy]], dict[str, Policy]]
+    path: Path | str,
+    change: Callable[[dict[str, Policy]], dict[str, Policy]],
+    *,
+    backup: bool = False,
+    expected: str | None = None,
 ) -> dict[str, Policy]:
-    """Leer-modificar-escribir de policies.toml bajo lock."""
+    """Leer-modificar-escribir de policies.toml bajo lock (`expected` como en `update`)."""
     path = Path(path)
     ensure_dir(path.parent)
     with config_lock(path.parent):
+        check_expected(path, expected)
         policies = change(load_policies(path))
-        save_policies(path, policies)
+        save_policies(path, policies, backup=backup)
     return policies

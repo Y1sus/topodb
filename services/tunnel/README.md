@@ -47,16 +47,16 @@ Comando: `ssh -N -L 127.0.0.1:<local>:<host>:<puerto> -o ExitOnForwardFailure=ye
 
 ### Jump host
 `-J` por línea de comandos no propaga `-i` ni `-o StrictHostKeyChecking` a los saltos (man ssh). Con `jump`, el servicio escribe un `ssh_config` temporal (`jumpconf.py`, directorio 0700, archivo 0600, borrado al cerrar o fallar) con un bloque `Host tdb-jN` por salto (`HostName`, `Port`, `User`, `IdentityFile`, `StrictHostKeyChecking accept-new`, `ServerAlive*`, `BatchMode yes` sin passphrase) y llama `ssh -F <ese archivo> -J tdb-j0,tdb-j1`. ssh pasa `-F` a cada ssh intermedio (verificado con `-vv`), así que las opciones llegan a todos los saltos. Ningún dato del salto viaja en argv ni por una cadena de shell: solo alias fijos.
-- Tras los bloques va `Match all` e `Include ~/.ssh/config` y `/etc/ssh/ssh_config`, para no perder la configuración normal del usuario (el primer valor gana: los de tdb solo aplican a sus alias). `TDB_SSH_CONFIG=<ruta>` reemplaza esos dos `Include` (aislar ssh en evals o configuraciones fuera de lo estándar).
+- Tras los bloques va `Match all` e `Include ~/.ssh/config` y `/etc/ssh/ssh_config`, para no perder la configuración normal del usuario (el primer valor gana: los de topodb solo aplican a sus alias). `TDB_SSH_CONFIG=<ruta>` reemplaza esos dos `Include` (aislar ssh en evals o configuraciones fuera de lo estándar).
 - IPv6 de un salto vive en `HostName` sin corchetes.
 - `identity_file` va entre comillas con `%` escapado (`%%`); con `"`, `\` o caracteres de control falla cerrado con `TunnelError` (no hay forma segura de citarlos en ssh_config). Metacaracteres de shell (`;`, `$()`, `` ` ``) son texto inerte en ssh_config.
 - La ruta del `ssh_config` llega sin comillas a `$SHELL -c` en cada salto (ssh arma `exec ssh -J ... -F <ruta> ...`): `build_ssh_command` y `_config_path` exigen `[A-Za-z0-9_./-]+` y fallan cerrado con `TunnelError` (sin lanzar nada y borrando el archivo) si `XDG_RUNTIME_DIR`, `TMPDIR` o `helper_dir` traen espacios, `;`, `$`, `%`, etc.
 - Sin jump no se crea archivo ni se pasa `-F`: el argv queda igual que antes.
 
 ### ssh huérfano
-`PopenProcess` lanza `ssh` bajo un guardián (`guard.py`, solo stdlib, `python -I -S`). tdb crea una tubería, conserva el extremo de escritura (no heredable) y pasa el de lectura al guardián; el guardián lanza ssh, vigila EOF en la tubería y la salida de ssh, reenvía SIGTERM/SIGHUP/SIGINT y devuelve el código de salida de ssh (stderr se hereda, el análisis de "puerto ocupado" no cambia). Si tdb muere por SIGKILL el kernel cierra la tubería y el guardián mata a ssh y a sus descendientes (saltos de ProxyJump, mismo grupo) en ~0,2 s: SIGTERM al grupo, 2 s de gracia, SIGKILL al grupo. `terminate`/`kill` van a todo el grupo (el guardián es líder de sesión), por lo que `kill()` ya no deja a ssh huérfano.
-- Linux: además, el guardián pone `PR_SET_PDEATHSIG=SIGKILL` a ssh, que muere si el propio guardián cae (OOM, kill -9). Se hace en el guardián, que es de un solo hilo (PDEATHSIG se dispara al morir el *hilo* que hizo fork, por eso no se usa en tdb, que abre túneles desde hilos de trabajo).
-- macOS: no existe PDEATHSIG; queda la tubería (cubre SIGKILL de tdb). Si además se mata al guardián con SIGKILL, ssh sigue hasta que `ServerAlive*` detecte la caída del servidor. No verificado en macOS (solo en Linux).
+`PopenProcess` lanza `ssh` bajo un guardián (`guard.py`, solo stdlib, `python -I -S`). topodb crea una tubería, conserva el extremo de escritura (no heredable) y pasa el de lectura al guardián; el guardián lanza ssh, vigila EOF en la tubería y la salida de ssh, reenvía SIGTERM/SIGHUP/SIGINT y devuelve el código de salida de ssh (stderr se hereda, el análisis de "puerto ocupado" no cambia). Si topodb muere por SIGKILL el kernel cierra la tubería y el guardián mata a ssh y a sus descendientes (saltos de ProxyJump, mismo grupo) en ~0,2 s: SIGTERM al grupo, 2 s de gracia, SIGKILL al grupo. `terminate`/`kill` van a todo el grupo (el guardián es líder de sesión), por lo que `kill()` ya no deja a ssh huérfano.
+- Linux: además, el guardián pone `PR_SET_PDEATHSIG=SIGKILL` a ssh, que muere si el propio guardián cae (OOM, kill -9). Se hace en el guardián, que es de un solo hilo (PDEATHSIG se dispara al morir el *hilo* que hizo fork, por eso no se usa en topodb, que abre túneles desde hilos de trabajo).
+- macOS: no existe PDEATHSIG; queda la tubería (cubre SIGKILL de topodb). Si además se mata al guardián con SIGKILL, ssh sigue hasta que `ServerAlive*` detecte la caída del servidor. No verificado en macOS (solo en Linux).
 - Un `ssh_bin` inexistente sigue dando "no se encontró el ejecutable" (se comprueba antes con `shutil.which`).
 
 ### Seguridad de la passphrase
@@ -92,7 +92,7 @@ Comando: `ssh -N -L 127.0.0.1:<local>:<host>:<puerto> -o ExitOnForwardFailure=ye
 
 ## Modos de falla conocidos
 - Carrera del puerto local: otro proceso puede tomarlo entre `find_free_port` y ssh; el probe podría conectar con ese otro proceso unos ms antes de que ssh muera (se vuelve a comprobar `poll()` tras el probe).
-- Si tdb muere (incluso SIGKILL) el guardián mata a ssh; solo queda huérfano si se mata además al guardián en macOS (ver arriba).
+- Si topodb muere (incluso SIGKILL) el guardián mata a ssh; solo queda huérfano si se mata además al guardián en macOS (ver arriba).
 - `identity_file` con `"` o `\` no es válido con `jump` (falla cerrado).
 - `StrictHostKeyChecking=accept-new` acepta hosts nuevos sin preguntar; un cambio de llave sí se rechaza.
 - Pasar una passphrase a una llave sin passphrase es inofensivo; no pasarla a una llave cifrada falla con `BatchMode`, con el stderr de ssh en el error.

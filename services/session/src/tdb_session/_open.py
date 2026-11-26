@@ -233,14 +233,26 @@ def close_quietly(driver: Any | None, tunnel: Any | None) -> None:
             log.debug("fallo al cerrar %s", type(resource).__name__)
 
 
+def as_ref(target: Connection | SecretRef | str) -> SecretRef | None:
+    """Referencia de una conexión (su `secret_ref`), de un `SecretRef` o de un `str` válido."""
+    if isinstance(target, Connection):
+        return target.secret_ref
+    if isinstance(target, SecretRef):
+        return SecretRef.parse(target.ref, "secret_ref")
+    return SecretRef.parse(target, "secret_ref")
+
+
 def forget_password(
-    connection: Connection, *, store_factory: Callable[[], Any] = SecretStore
+    connection: Connection | SecretRef | str,
+    *,
+    store_factory: Callable[[], Any] = SecretStore,
 ) -> bool:
-    """Borra la contraseña guardada de la conexión; True si había una, False si no o sin llavero."""
-    ref = connection.secret_ref
-    if ref is None:
-        return False
+    """Borra la contraseña guardada (de la conexión, o de una referencia como `tdb/<id>-proxy`);
+    True si había una, False si no, sin referencia, referencia inválida o sin llavero."""
     try:
+        ref = as_ref(connection)
+        if ref is None:
+            return False
         store = store_factory()
         if store.get(ref) is None:
             return False

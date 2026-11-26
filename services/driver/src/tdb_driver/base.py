@@ -11,18 +11,31 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
-from tdb_contracts import Column, Connection, Engine, SchemaSnapshot, Statement
+from tdb_contracts import (
+    ChangeSet,
+    Column,
+    Connection,
+    EditKind,
+    Engine,
+    RowChange,
+    SchemaSnapshot,
+    Statement,
+    clean_warnings,
+)
 
 from tdb_driver.cursor import Cursor, RawResult
+from tdb_driver.edits import count_step, key_text, sql_step
 from tdb_driver.errors import (
     CancelFailed,
     ConnectError,
     ConnectionLost,
     DriverClosed,
     DriverError,
+    EditError,
     InvalidDatabaseName,
     QueryCancelled,
     QueryError,
+    StatementRejected,
 )
 from tdb_driver.identifiers import check_table_name
 from tdb_driver.schema import TableDetail
@@ -91,6 +104,8 @@ class Driver(ABC):
             raise err from None
         if self._tls is not None:
             self._confirm_tls(raw)
+        else:
+            self._observe_tls(raw)
         self._raw = raw
         self._after_connect(raw)
         log.debug("conectado a %s:%s como %s", self._host, self._port, self._user)
@@ -138,12 +153,27 @@ class Driver(ABC):
             )
         self._tls_info = info
 
+    def _observe_tls(self, raw: Any) -> None:
+        """Con `disabled` el servidor puede cifrar igual: informa el estado real, sin exigirlo."""
+        try:
+            info = self._negotiated_tls(raw)
+        except Exception:  # noqa: BLE001
+            self._tls_info = None
+            return
+        self._tls_info = info or "sin cifrar"
+
+    def _tls_label(self, proto: str) -> str:
+        if self._tls is None:
+            return f"cifrado (oportunista, {proto})"
+        return f"{proto}, {self._tls.mode.value}"
+
     def _negotiated_tls(self, raw: Any) -> str | None:
         """Protocolo negociado si la conexión está cifrada; None si no se puede comprobar."""
         return None
 
     def tls_info(self) -> str | None:
-        """Cifrado negociado (p. ej. `TLSv1.3, verify_full`) o None si la conexión es sin TLS."""
+        """Cifrado real: `TLSv1.3, verify_full`; con `disabled`, `cifrado (oportunista, ...)` o
+        `sin cifrar`. None si no se pudo comprobar."""
         return self._tls_info
 
     def _scrub(self, text: str) -> str:
@@ -311,12 +341,20 @@ class Driver(ABC):
                 elapsed=time.perf_counter() - started,
                 pending=pending,
                 exhausted=exhausted,
+                warnings=self._warnings_of(raw),
             )
             if exhausted:
                 cursor._finish()
             else:
                 self._active = cursor
             return cursor
+
+    def _warnings_of(self, raw: RawResult) -> tuple[str, ...]:
+        """Advertencias del servidor del resultado: redactadas y acotadas por el contrato."""
+        found = getattr(raw, "warnings", ())
+        if not found:
+            return ()
+        return clean_warnings([self._scrub(w) for w in found if isinstance(w, str)])
 
     def _quiet_close(self, raw: RawResult) -> None:
         try:
@@ -453,6 +491,119 @@ class Driver(ABC):
         with self._operation():
             self._release_active()
             self._raw.rollback()
+
+    # ---- edición de filas (grid) ----
+
+    _ZERO_ROWS_NEEDS_COUNT = False
+
+    def apply_changes(self, change_set: ChangeSet) -> int:
+        """Aplica el ChangeSet en UNA transacción: todo o nada. Devuelve cuántos cambios aplicó.
+
+        Consultas parametrizadas (los valores nunca van en el texto SQL). Cada UPDATE, DELETE e
+        INSERT debe afectar exactamente 1 fila; si no, rollback y `EditError` con la clave.
+        Rechaza `read_only` (`StatementRejected`) y una transacción abierta (`DriverError`).
+        """
+        if not isinstance(change_set, ChangeSet):
+            raise TypeError("se esperaba un ChangeSet")
+        if self._read_only:
+            raise StatementRejected("la sesión es de solo lectura: se rechazan las ediciones")
+        with self._operation():
+            self._release_active()
+            if self._raw_in_transaction:
+                raise DriverError(
+                    "hay una transacción abierta: haz commit o rollback antes de editar filas"
+                )
+            return self._apply(change_set)
+
+    def _apply(self, cs: ChangeSet) -> int:
+        engine, total = self._info.engine, len(cs.changes)
+        steps = [sql_step(engine, cs, change) for change in cs.changes]
+        cur = self._raw.cursor()
+        committing = False
+        try:
+            self._begin()
+            for index, (change, step) in enumerate(zip(cs.changes, steps, strict=True)):
+                self._check_edit_cancel()
+                try:
+                    self._edit_execute(cur, step.sql, step.params)
+                    affected = cur.rowcount
+                    if affected == 0 and change.kind is EditKind.UPDATE:
+                        affected = self._matched_rows(cur, cs, change)
+                    self._check_affected(affected, index, total, change)
+                except EditError:
+                    raise
+                except BaseException as exc:
+                    raise self._edit_error(exc, index, total, change) from None
+            committing = True
+            self._raw.commit()
+        except BaseException as exc:
+            self._edit_rollback()
+            if committing and isinstance(self._translate_for_edit(exc), ConnectionLost):
+                raise ConnectionLost(
+                    f"{LOST_PREFIX}se cayó al confirmar: no se sabe si los cambios quedaron "
+                    "aplicados, revisa los datos"
+                ) from None
+            raise
+        finally:
+            try:
+                cur.close()
+            except Exception:  # noqa: BLE001
+                log.debug("fallo al cerrar el cursor de edición", exc_info=True)
+        return total
+
+    def _check_edit_cancel(self) -> None:
+        if self._cancel_requested:
+            raise QueryCancelled("edición cancelada: no se aplicó nada")
+
+    def _translate_for_edit(self, exc: BaseException) -> DriverError | None:
+        return exc if isinstance(exc, DriverError) else self._translate(exc)
+
+    def _edit_execute(self, cur: Any, sql: str, params: Sequence[Any]) -> None:
+        cur.execute(sql, params)
+
+    def _matched_rows(self, cur: Any, cs: ChangeSet, change: RowChange) -> int:
+        """MySQL cuenta filas CAMBIADAS (mismo valor = 0): entonces se cuenta la fila."""
+        if not self._ZERO_ROWS_NEEDS_COUNT:
+            return 0
+        step = count_step(self._info.engine, cs, change)
+        cur.execute(step.sql, step.params)
+        rows = cur.fetchall()
+        return int(rows[0][0]) if rows else 0
+
+    def _check_affected(self, affected: Any, index: int, total: int, change: RowChange) -> None:
+        if affected == 1:
+            return
+        n = affected if isinstance(affected, int) and affected >= 0 else "un número desconocido de"
+        raise EditError(
+            f"{self._edit_label(index, total, change)}: se esperaba afectar 1 fila y se "
+            f"afectaron {n}; no se aplicó nada",
+            index=index,
+        )
+
+    def _edit_label(self, index: int, total: int, change: RowChange) -> str:
+        label = f"cambio {index + 1} de {total} ({change.kind.value.upper()}"
+        if change.kind is not EditKind.INSERT:
+            label += f", clave {key_text(self._info.engine, change)}"
+        return label + ")"
+
+    def _edit_error(
+        self, exc: BaseException, index: int, total: int, change: RowChange
+    ) -> BaseException:
+        err = self._translate(exc)
+        if err is None or not isinstance(err, QueryError):
+            return exc if err is None else err
+        return EditError(
+            f"{self._edit_label(index, total, change)}: {err}",
+            index=index,
+            code=err.code,
+            sqlstate=err.sqlstate,
+        )
+
+    def _edit_rollback(self) -> None:
+        try:
+            self._raw.rollback()
+        except Exception:  # noqa: BLE001
+            log.debug("fallo al deshacer las ediciones", exc_info=True)
 
     def ping(self) -> bool:
         if self._state != OPEN:

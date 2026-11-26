@@ -1,0 +1,10 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Advertencias que no es lista.
+expect_path = "warnings"
+
+[data]
+elapsed = 0
+warnings = "x"
+
+[data.statement]
+text = "SELECT 1"

@@ -1,0 +1,10 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Advertencia con salto de línea.
+expect_path = "warnings[1]"
+
+[data]
+elapsed = 0
+warnings = ["ok", "a\nb"]
+
+[data.statement]
+text = "SELECT 1"

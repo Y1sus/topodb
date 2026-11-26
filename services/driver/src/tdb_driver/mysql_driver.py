@@ -10,7 +10,7 @@ from typing import Any
 import pymysql
 from pymysql.constants import CLIENT, FIELD_TYPE, SERVER_STATUS
 from pymysql.cursors import SSCursor
-from tdb_contracts import Column, SchemaSnapshot, Statement
+from tdb_contracts import MAX_WARNINGS, Column, SchemaSnapshot, Statement
 
 from tdb_driver.base import LOST_PREFIX, Driver
 from tdb_driver.errors import (
@@ -40,6 +40,12 @@ def _split(exc: BaseException) -> tuple[int | None, str]:
     return None, str(args[0]) if args else str(exc)
 
 
+def _t(value: Any) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    return str(value)
+
+
 def type_name(code: Any) -> str:
     return TYPE_NAMES.get(code, f"TYPE_{code}")
 
@@ -59,6 +65,7 @@ class _MySqlRaw:
         known = not self.columns and isinstance(count, int) and count >= 0
         self.rowcount: int | None = count if known else None
         self._drained = not self.columns
+        self.warnings: tuple[str, ...] = ()
 
     def fetchmany(self, n: int) -> Sequence[Sequence[Any]]:
         rows = self._cur.fetchmany(n)
@@ -171,6 +178,7 @@ class MySqlDriver(Driver):
     )
 
     _thread_id: int
+    _ZERO_ROWS_NEEDS_COUNT = True
 
     def _default_factory(self, **kw: Any) -> Any:
         spec = kw.get("tls")
@@ -214,7 +222,7 @@ class MySqlDriver(Driver):
         sock = getattr(raw, "_sock", None)
         if not isinstance(sock, ssl.SSLSocket):
             return None
-        return f"{sock.version()}, {self._tls.mode.value}" if self._tls else None
+        return self._tls_label(sock.version() or "TLS")
 
     def _translate_connect(self, exc: BaseException) -> ConnectError | None:
         tls_err = self._tls_error(exc)
@@ -259,7 +267,25 @@ class MySqlDriver(Driver):
             except Exception:  # noqa: BLE001
                 log.debug("fallo al cerrar el cursor tras error", exc_info=True)
             raise
-        return _MySqlRaw(self, cur, fetch_size)
+        raw = _MySqlRaw(self, cur, fetch_size)
+        if not raw.columns and getattr(cur, "warning_count", 0):
+            raw.warnings = self._show_warnings(cur.warning_count)
+        return raw
+
+    def _show_warnings(self, count: Any) -> tuple[str, ...]:
+        """SHOW WARNINGS solo si el contador es > 0 y no hay un resultado sin leer."""
+        if not isinstance(count, int) or count < 1:
+            return ()
+        try:
+            rows = self._raw.show_warnings()
+        except Exception:  # noqa: BLE001
+            log.debug("no se pudieron leer las advertencias", exc_info=True)
+            return (f"el servidor reportó {count} advertencias (no se pudo leer el detalle)",)
+        out = []
+        for row in list(rows or ())[:MAX_WARNINGS]:
+            if isinstance(row, (tuple, list)) and len(row) >= 3:
+                out.append(f"{_t(row[0])} {_t(row[1])}: {_t(row[2])}")
+        return tuple(out)
 
     def _server_info(self) -> str:
         return str(self._raw.get_server_info())

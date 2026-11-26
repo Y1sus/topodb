@@ -237,5 +237,47 @@ def test_sin_tls_el_driver_no_agrega_claves_nuevas(monkeypatch):
     cap = Capture()
     install(monkeypatch, cap)
     d = connect(build("postgresql", "disabled", tunneled=False), tunneled=False)
-    assert d.tls_info() is None
     assert {"tls", "auth_source"}.isdisjoint(d._connect_kwargs(None))
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_disabled_informa_el_cifrado_real(monkeypatch, engine):
+    for encrypted, want in ((True, "cifrado (oportunista"), (False, "sin cifrar")):
+        cap = Capture(encrypted=encrypted)
+        install(monkeypatch, cap)
+        d = connect(build(engine, "disabled", tunneled=False), tunneled=False)
+        assert d.tls_info().startswith(want)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:2559)",
+        "connection failed: SSL error: sslv3 alert bad certificate",
+        "SSL error: tlsv13 alert certificate required",
+    ],
+)
+def test_alerta_del_servidor_sobre_el_certificado_de_cliente(text):
+    from tdb_contracts import TlsMode
+    from tdb_driver.tls import TlsSpec, explain
+
+    spec = TlsSpec(TlsMode.VERIFY_FULL, CA, CERT, KEY, "db.example", False)
+    msg = explain(ssl.SSLError(text), spec)
+    assert "certificado de cliente" in msg and "CA desconocida" not in msg
+    assert "CA desconocida" in explain(ssl.SSLError("certificate verify failed"), spec)
+
+
+def test_mongo_connection_closed_se_traduce():
+    from tdb_contracts import TlsMode
+    from tdb_driver.tls import TlsSpec, explain_mongo_closed
+
+    exc = pymongo.errors.ServerSelectionTimeoutError(
+        f"h:27017: connection closed (configured timeouts: {CERT}), Topology Description: <...>"
+    )
+    assert "exija TLS" in explain_mongo_closed(exc, None)
+    spec = TlsSpec(TlsMode.VERIFY_CA, CA, CERT, CERT, "h", False)
+    msg = explain_mongo_closed(exc, spec)
+    assert "certificado de cliente" in msg and CERT not in msg
+    assert (
+        explain_mongo_closed(exc, TlsSpec(TlsMode.REQUIRED, None, None, None, "h", False)) is None
+    )

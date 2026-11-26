@@ -70,6 +70,27 @@ No se guarda ni se emite nada si la contraseña vino del llavero, si el prompt d
 
 `establish` falla cerrado: con `tls.mode != disabled` el driver debe confirmar el cifrado (`tls_info()`); si no, cierra todo y lanza `ConnectFailed`. Con `tunnel.proxy.user` la contraseña se lee del llavero con `proxy.secret_ref` y viaja como segundo argumento de `tunnel_factory` (junto a la passphrase ssh, que ocupa el mismo lugar); si falta, `ConnectFailed("falta la contraseña del proxy SOCKS5...")` sin abrir nada (no se usa el `password_prompt`, que es de la base de datos). Se redacta con `scrub` en cualquier mensaje y se borra al cerrar.
 
+## Edición de filas (`preview_edits` y `apply_edits`, P5)
+
+```python
+from tdb_session import Confirmation, ConfirmationRequired, EditFailed, PlanRejected
+
+sql = session.preview_edits(change_set)  # tuple[str, ...]: SQL/mongosh exacto, SOLO para mostrar
+try:
+    result = session.apply_edits(change_set)  # EditResult(applied, statements, elapsed)
+except ConfirmationRequired as need:  # política: confirm o confirm_typing_name
+    result = session.apply_edits(change_set, Confirmation(need.plan_id, typed))
+```
+
+- `apply_edits` es bloqueante (la `tui` la llama desde un worker) y pasa por el guard como una sentencia sintética por cambio (`UPDATE`/`INSERT`/`DELETE`, riesgo `write`; nunca se parsea el texto). Una escritura con la clave completa no es «sin WHERE». `read_only` y `block` lanzan `PlanRejected` y dejan una entrada `blocked` en el historial.
+- Confirmación: con `confirmation=None` y política `confirm`/`confirm_typing_name` lanza `ConfirmationRequired` (subclase de `PlanRejected`; trae `plan_id`, `action`, `confirm_text` = nombre del ambiente). Se reintenta con el MISMO `ChangeSet` y `Confirmation(plan_id, typed)`; el id sale del mismo contador que los planes de `run()` y sirve una sola vez. Otra confirmación o un texto distinto: `PlanRejected`. `use_database` y `close` la invalidan.
+- El driver aplica todo en una transacción con consultas parametrizadas (ver `services/driver/README.md`). Cada cambio debe afectar 1 fila; si no, o si el servidor falla: rollback y `EditFailed` (`index` del cambio, mensaje con la clave, sin credenciales). `ConnectionLost` pasa la sesión a `LOST` como en `list_tables`; con otra operación o ejecución en curso: `SessionBusy`.
+- `preview_edits` es puro (no usa el driver ni lanza `SessionBusy`); un cambio no editable (MongoDB: campo `$x`/`a.b`, entero de más de 64 bits) lanza `EditFailed`.
+- Historial: UNA entrada por ChangeSet (`completed`, `failed`, `cancelled` o `blocked`), con el SQL mostrado, cada valor recortado a 80 caracteres, secretos de la sesión fuera (`scrub`) y la redacción de `tdb_history` (`redacted=True` si cambió el texto). `kind` es el del conjunto si es uniforme y `other` si es mixto; `rows_affected` = cambios aplicados.
+- MongoDB: un cambio es atómico; varios exigen conjunto de réplicas, si no `EditFailed` sin aplicar nada. El driver no deja editar con una transacción manual abierta (`EditFailed`).
+- Efectos para la tui: `apply_edits` cierra el cursor de resultados abierto del driver (como `describe`): recargar la rejilla después. `cancel()` entre cambios hace rollback (`EditFailed`, historial `cancelled`). No se escribe `declined` si el usuario rechaza la confirmación. Con 5000 cambios hay 5000 viajes al servidor (sin pipeline) y la entrada de historial puede ser grande.
+- Pruebas: `tests/test_session_edits.py` (10 casos con sabotajes verificados: sin recorte, sin redacción y sin registrar `blocked` rompen la puerta).
+
 ## Probar conexión (`test_connection`)
 
 ```python
@@ -113,7 +134,7 @@ Cada plan lleva su `ScriptDecision` del guard y un `plan_id` único y creciente 
 
 Antes de eso valida el estado: `SessionClosed` si está cerrada, `SessionBusy` si hay ejecución u operación en curso, `PlanRejected` si está `LOST`.
 
-La ejecución corre en un hilo propio, **una sentencia a la vez, enviando exactamente `Statement.text`**. Eventos por sentencia: `StatementStarted(run_id, index, total, statement)` (`index` base 0) y `StatementFinished(..., report, result)`, y al final `StateChanged(READY)` seguido de `RunFinished(status, reports, message)` (exactamente uno por ejecución). `report.elapsed` sale del cursor del driver; `report.error` va redactado con los secretos de la sesión; `rows_affected` es `None` si el driver no da un conteo `>= 0`.
+La ejecución corre en un hilo propio, **una sentencia a la vez, enviando exactamente `Statement.text`**. Eventos por sentencia: `StatementStarted(run_id, index, total, statement)` (`index` base 0) y `StatementFinished(..., report, result)`, y al final `StateChanged(READY)` seguido de `RunFinished(status, reports, message)` (exactamente uno por ejecución). `report.elapsed` sale del cursor del driver; `report.error` va redactado con los secretos de la sesión; `rows_affected` es `None` si el driver no da un conteo `>= 0`. `report.warnings` (contrato v7) toma `cursor.warnings` del driver, pasa por la misma redacción de secretos que `error` y `clean_warnings` (máx. 20 textos de 200 caracteres, sin controles), y llega igual en `StatementFinished.report` y `RunFinished.reports`. Limitación: el historial NO guarda las advertencias ni su recuento (`HistoryEntry` y el esquema SQLite de `history` no tienen el campo).
 
 ### Resultados
 
@@ -189,6 +210,12 @@ Para el árbol de esquema y la vista de datos de la tui. Lógica de texto en `_t
 Si la contraseña vino del llavero y el driver falla por **autenticación** (`ConnectError` con `code` 1045 o 1698, o `sqlstate` `28000`/`28P01`; nunca por texto), y hay `password_prompt`: se emite `StoredPasswordRejected(ref)`, se pide la contraseña **una vez** y se reintenta **una vez** (el túnel se reabre). Con `remember=True` y `READY` se sobrescribe el valor del llavero (`SecretSaved`). Si el segundo intento falla, o el prompt lanza (`PasswordCancelled` da `ConnectCancelled`), se cierra todo como antes con un `ConnectFailed` sin credenciales. No preguntan: fallos que no son de autenticación (host caído, timeout, túnel, base inexistente), la contraseña que ya venía del prompt, ni `reconnect()`. Sin `password_prompt` el error es el de siempre.
 
 `forget_password(connection, *, store_factory=SecretStore) -> bool` borra el secreto de `connection.secret_ref` del llavero del sistema: `True` si había uno, `False` si no había, no hay referencia o el llavero no está disponible (nunca lanza).
+
+Gestor de conexiones (llavero):
+
+- `store_password(ref: str | SecretRef, value: str, *, secret_store=None) -> None`: guarda `value` bajo `ref` (`tdb/<id>`, también `tdb/<id>-proxy` y `tdb/<id>-ssh`). `secret_store` inyectable (por defecto `SecretStore()` del sistema). Lanza `SecretStoreError` (subclase de `SessionError`) si la referencia no cumple `SecretRef`, el valor no es `str`, está vacío o contiene NUL, o el llavero no está disponible o falla; en todos los casos no escribe nada y el mensaje nunca incluye el valor (se redacta con `scrub`, sin encadenar la excepción del backend).
+- `has_password(ref, *, secret_store=None) -> bool`: solo lectura; `False` si no hay valor, la referencia es inválida o no hay llavero (nunca lanza).
+- `forget_password` acepta además un `SecretRef` o un `str` (p. ej. `connection.tunnel.proxy.secret_ref`). `open_session` y `test_connection` leen la contraseña del proxy con `proxy.secret_ref`, así que lo guardado con `store_password` con esa referencia se usa tal cual.
 
 ## Base activa (Fase 7.1)
 

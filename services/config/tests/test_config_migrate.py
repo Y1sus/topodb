@@ -66,6 +66,6 @@ def test_load_usa_el_registro(monkeypatch):
 
 def test_load_version_futura_apunta_a_la_linea():
     with pytest.raises(ConfigError) as info:
-        loads("# c\nschema_version = 7\n")
+        loads("# c\nschema_version = 8\n")
     assert (info.value.line, info.value.path) == (2, "schema_version")
     assert str(info.value).startswith("connections.toml:2: schema_version: ")

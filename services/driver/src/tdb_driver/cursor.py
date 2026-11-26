@@ -22,6 +22,7 @@ class RawResult(Protocol):
     columns: tuple[Column, ...]
     rowcount: int | None
     prime: bool
+    # opcional: `warnings: Sequence[str]` con las advertencias crudas del servidor
 
     def fetchmany(self, n: int) -> Sequence[Sequence[Any]]: ...
 
@@ -38,6 +39,7 @@ class Cursor:
         elapsed: float,
         pending: Sequence[Sequence[Any]] = (),
         exhausted: bool = False,
+        warnings: tuple[str, ...] = (),
     ) -> None:
         self._driver = driver
         self._raw = raw
@@ -51,6 +53,7 @@ class Cursor:
         self._grows = bool(getattr(raw, "grows", False))
         self.rowcount: int | None = raw.rowcount
         self.elapsed: float = elapsed
+        self.warnings: tuple[str, ...] = warnings
 
     @property
     def closed(self) -> bool:

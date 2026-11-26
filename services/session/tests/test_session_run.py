@@ -345,3 +345,17 @@ def test_sin_secreto_en_el_almacen_default_no_se_usa_el_keyring_real():
     rig = Rig()
     rig.open(connection(tunnel="none"), store=FakeStore({"tdb/dev-db": PASSWORD}))
     assert rig.driver_calls[0]["password"] == PASSWORD
+
+
+def test_advertencias_y_filas_llegan_al_reporte_redactadas_y_acotadas():
+    leaked = f"Warning 1265: truncado con {PASSWORD}\nsegunda línea " + "x" * 300
+    text = "UPDATE t SET a=1 WHERE id=1"
+    rig, s = go({"warnings_on": {text: (leaked, *("w",) * 40)}})
+    done = finish(s.run(s.plan(f"SELECT 1; {text}", Scope.ALL)))
+    first, second = done.reports
+    assert first.warnings == () and second.rows_affected == 1
+    assert len(second.warnings) == 20
+    assert PASSWORD not in second.warnings[0] and "\n" not in second.warnings[0]
+    assert len(second.warnings[0]) <= 200
+    finished = [e for e in rig.events if isinstance(e, StatementFinished)]
+    assert finished[1].report.warnings == second.warnings

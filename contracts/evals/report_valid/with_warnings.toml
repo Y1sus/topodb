@@ -1,0 +1,8 @@
+# Autor: Jesús Montalvo | jmontalvo_m@outlook.com
+# Reporte con filas afectadas y advertencias del servidor.
+elapsed = 0.25
+rows_affected = 0
+warnings = ["Warning 1265: Data truncated for column 'a' at row 1", "NOTICE: la tabla ya existe"]
+
+[statement]
+text = "UPDATE t SET a = 1"

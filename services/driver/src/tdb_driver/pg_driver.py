@@ -12,7 +12,7 @@ from typing import Any
 import psycopg
 from psycopg import errors as pg_errors
 from psycopg.pq import TransactionStatus
-from tdb_contracts import Column, SchemaSnapshot, Statement, StatementKind
+from tdb_contracts import MAX_WARNINGS, Column, SchemaSnapshot, Statement, StatementKind
 
 from tdb_driver.base import LOST_PREFIX, Driver
 from tdb_driver.ddl import pg_table_ddl, pg_view_ddl
@@ -36,6 +36,7 @@ SELECT_RE = re.compile(
     r"\A(?:\s|--[^\n]*(?:\n|\Z)|/\*.*?\*/|\()*(select|values|table|with)\b", re.I | re.S
 )
 READ_ONLY_OPTIONS = "-c default_transaction_read_only=on"
+NOTICE_LEVELS = frozenset({"NOTICE", "WARNING"})
 MODIFY_RE = re.compile(r"\b(insert|update|delete|merge)\b", re.I)
 
 
@@ -90,6 +91,7 @@ class _PgRaw:
         count = cur.rowcount
         known = not self.columns and isinstance(count, int) and count >= 0
         self.rowcount: int | None = count if known else None
+        self.warnings: tuple[str, ...] = ()
 
     def fetchmany(self, n: int) -> Sequence[Sequence[Any]]:
         return self._cur.fetchmany(n)
@@ -106,6 +108,7 @@ class _PgPortal:
 
     prime = True
     rowcount: int | None = None
+    warnings: tuple[str, ...] = ()
 
     def __init__(
         self,
@@ -245,9 +248,20 @@ class PgDriver(Driver):
     )
 
     _implicit = False
+    _notices: list[str]
+
+    def _on_notice(self, diag: Any) -> None:
+        severity = str(getattr(diag, "severity_nonlocalized", None) or diag.severity or "")
+        if severity.upper() not in NOTICE_LEVELS or len(self._notices) >= MAX_WARNINGS:
+            return
+        self._notices.append(f"{severity.upper()}: {diag.message_primary or ''}")
 
     def _after_connect(self, raw: Any) -> None:
+        self._notices = []
         try:
+            add = getattr(raw, "add_notice_handler", None)
+            if add is not None:
+                add(self._on_notice)
             if not has_pipeline():
                 raise ConnectError("se requiere libpq 14 o superior (modo pipeline)")
             if self._read_only:
@@ -296,7 +310,7 @@ class PgDriver(Driver):
     def _negotiated_tls(self, raw: Any) -> str | None:
         if not raw.pgconn.ssl_in_use:
             return None
-        return f"TLS, {self._tls.mode.value}" if self._tls else None
+        return self._tls_label("TLS")
 
     def _translate_connect(self, exc: BaseException) -> ConnectError | None:
         tls_err = self._tls_error(exc)
@@ -335,6 +349,15 @@ class PgDriver(Driver):
         return self._raw.info.transaction_status
 
     def _open_raw(
+        self, stmt: Statement, params: Sequence[Any] | None, fetch_size: int
+    ) -> _PgRaw | _PgPortal:
+        self._notices.clear()
+        raw = self._open_raw_inner(stmt, params, fetch_size)
+        raw.warnings = tuple(self._notices)
+        self._notices.clear()
+        return raw
+
+    def _open_raw_inner(
         self, stmt: Statement, params: Sequence[Any] | None, fetch_size: int
     ) -> _PgRaw | _PgPortal:
         if wants_server_cursor(stmt):
@@ -407,6 +430,9 @@ class PgDriver(Driver):
                 self._raw.commit()
         except Exception:  # noqa: BLE001
             log.debug("fallo al cerrar la transacción implícita", exc_info=True)
+
+    def _edit_execute(self, cur: Any, sql: str, params: Sequence[Any]) -> None:
+        cur.execute(sql, params, prepare=False)
 
     def _probe_version(self) -> str:
         row = self._raw.execute("SHOW server_version").fetchone()
@@ -512,6 +538,8 @@ class PgDriver(Driver):
             raise err from None
         if self._tls is not None:
             self._confirm_tls(new)
+        else:
+            self._observe_tls(new)
         self._after_connect(new)
         old, self._raw = self._raw, new
         try:
