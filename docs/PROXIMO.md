@@ -4,6 +4,26 @@
 
 Orden propuesto tras cerrar 7.3. Cada paso lleva pruebas de puerta, evals y eval real de la tui con Docker.
 
+## PRIMERO al reanudar (pedido por Jesús, sesión cerrada el 2026-11-25)
+
+**1. Cuelgue intermitente en la prueba de latencia: RESUELTO (2026-11-26).**
+- Causa: fallo del arnés de pruebas de Textual 8.2.8, no de la tui. Al salir, la app detiene su animador antes de cerrar los widgets; si uno anima en ese hueco, `Pilot.press("ctrl+q")` espera `Animator.wait_until_complete()` para siempre. La ejecución ya había terminado y las sesiones estaban cerradas. La app real no espera al animador.
+- Corrección: `services/tui/tests/pilot_guard.py` (instalada en las pruebas y los evals de la tui y en los evals con Docker), con regresión en `test_tui_pilot_guard.py`. Verificado: 10 de 10 corridas reales en verde (antes fallaban 2 de 6). La guarda usa `app._running` y `Animator`, privados de Textual: revisar al subir de versión.
+- Además: `Tui.mark()` era un índice sobre el registro de avisos, que recorta a 200; ahora marca la última entrada. La prueba tiene tope de ejecución (70 s) y un vigilante (`hang_watch.py`) que, tras 40 s sin avance, vuelca estado, cadenas de `await` e hilos en `$TDB_EVAL_HANG_DIR`.
+
+**2. Medición de latencia (resuelto).** La «regresión» era de medición: `Pilot.press` espera a que todo el proceso quede ocioso, hilos del driver incluidos. La prueba mide tecla, cursor y repintado (`key_to_screen`), con p95 < 100 ms, máximo < 350 ms y CPU < 0,6 de un núcleo. `test_hang_harness.py` comprueba que detecta un cursor bloqueado.
+
+**3. Cierre.** `scripts/gate.sh --full`, `pre-commit run --all-files` y `python3 scripts/scan_sensitive.py`; los commits (Conventional Commits en español, sin atribución) y el `git push` los ejecuta Jesús. No hay commits posteriores a `1fbd95b`.
+
+**4. Hallazgos del pase de Docker sin atender.**
+- Intermitentes: `test_tui_table_rapid_loads_are_serialized[postgresql]` (3 fallos y 1 verde, sin detalle) y `rotated_stored_password[mariadb]` (1 fallo).
+- Pestañas de datos: a 140 columnas la pestaña que no cabe no se alcanza con clic (`‹` no responde), solo con `ctrl+pageup`.
+- Desconectar, borrar una tabla o cambiar de base en PostgreSQL cierra pestañas con cambios pendientes sin preguntar.
+
+**5. Siguientes mejoras:** P8 (indicador del modo vim abajo a la derecha) y P7 (selección múltiple y copiar con formato). El tema no se toca (decidido por Jesús, 2026-11-26).
+
+---
+
 ## P0. ctrl+enter (resuelto en Linux)
 Resuelto: kitty mandaba `\r`; con el `map` de `docs/terminal.md` funciona. Falta verificar en Mac. Notas del diagnóstico:
 - Dentro de tmux, `ctrl+enter` llega según lo que mande kitty. Probado en un tmux aislado con la misma config de Jesús (`extended-keys on`, formato `xterm`): si la terminal manda `CSI 27;5;13~` o `CSI 13;5u`, tdb lo lee como `ctrl+enter`; si manda `\r` llega `enter` y si manda `\n` llega `ctrl+j`.
@@ -13,6 +33,7 @@ Resuelto: kitty mandaba `\r`; con el `map` de `docs/terminal.md` funciona. Falta
 - Según el resultado: si llega `\n`, añadir `ctrl+j` como alias de ejecutar (con prueba); documentarlo en `docs/terminal.md`.
 
 ## P1. Buscador de tablas del árbol, estilo DataGrip
+**Estado P1: HECHO en el stage (2026-11-25)** (`tree_search.py`, `schema_tree.py`, `table_actions.py`; README de la tui). Límite: conexiones y bases sin coincidencias quedan visibles y colapsadas (no se ocultan); PostgreSQL carga esquemas (hasta 15) y sus tablas con `alt+l`.
 - Ya existe un filtro básico en 7.3 (`/` o `ctrl+f` con el foco en el árbol). Mejora:
   - Resaltar la coincidencia dentro del nombre (como el recuadro de DataGrip), insensible a mayúsculas y acentos.
   - Expandir automáticamente los padres de cada coincidencia y ocultar el resto; contador «N de M».
@@ -30,7 +51,7 @@ Resuelto: kitty mandaba `\r`; con el `map` de `docs/terminal.md` funciona. Falta
 
 ### P2b. Indicador visual de ejecución en curso
 
-**Estado P2b: HECHO salvo lo marcado «pendiente» (2026-11-25).** Hecho: spinner y tiempo en vivo en la línea, ✓ ✗ ⊘ ⚠ 🛡 ● por sentencia con persistencia y borrado por huella, aviso del guard en tiempo de ejecución (⚠ mientras el modal, ⊘ al declinar, 🛡 sin enviar), barra de actividad con «N en curso» y estilo de aviso a los 3 s, spinner en pestañas (editor y datos), «Ejecutando… m:ss» y filas/velocidad de exportación en resultados, temporizador de 100 ms que solo refresca las líneas con spinner, iconos ASCII, contraste en los 4 temas. **Pendiente:** `warnings`/`affected_rows` reales (contrato v7; el gancho es `marks.attention_of`), saltar entre marcas con `]`/`[` o atajo propio, `ctrl+k` sobre la marca (hoy: tooltip al pasar el ratón), restaurar marcas con P3, destello en la pestaña al terminar si el usuario estaba en otra, botón Ejecutar que pasa a Detener, tiempos de `Tx`. **Eval real con Docker (lo corre otro):** ver el reporte de cierre (spinner visible con `SELECT SLEEP(5)` y ✓ con tiempo real, ✗ ante error del servidor, ⊘ con `esc`, `DELETE` sin `WHERE` en `strict` con confirmación antes de enviar, 🛡 sin tráfico, script de 8 sentencias).
+**Estado P2b: HECHO salvo lo marcado «pendiente» (2026-11-25).** Hecho: spinner y tiempo en vivo en la línea, ✓ ✗ ⊘ ⚠ 🛡 ● por sentencia con persistencia y borrado por huella, aviso del guard en tiempo de ejecución (⚠ mientras el modal, ⊘ al declinar, 🛡 sin enviar), barra de actividad con «N en curso» y estilo de aviso a los 3 s, spinner en pestañas (editor y datos), «Ejecutando… m:ss» y filas/velocidad de exportación en resultados, temporizador de 100 ms que solo refresca las líneas con spinner, iconos ASCII, contraste en los 4 temas. **Hecho en la tui (2026-11-25, sin Docker):** ⚠ por `warnings` del contrato v7 (primera en la línea, todas en el tooltip y el detalle, aviso con el conteo al terminar), saltos `alt+n`/`alt+p` entre ✗ y ⚠ (cíclicos; `]`/`[` escriben texto y `ctrl+k` borra hasta el fin de línea, por eso no se usan) y detalle `alt+i` con Copiar. **Pendiente:** eval real de lo anterior (advertencia real de MySQL con un `INSERT` truncado, ✗ y ⚠ saltando con `alt+n`), restaurar marcas con P3, destello en la pestaña al terminar si el usuario estaba en otra, botón Ejecutar que pasa a Detener, tiempos de `Tx`. **Eval real con Docker (lo corre otro):** ver el reporte de cierre (spinner visible con `SELECT SLEEP(5)` y ✓ con tiempo real, ✗ ante error del servidor, ⊘ con `esc`, `DELETE` sin `WHERE` en `strict` con confirmación antes de enviar, 🛡 sin tráfico, script de 8 sentencias).
 - Hoy solo sale un aviso «Ejecutando…» que desaparece. Hace falta algo permanente mientras dure la tarea (consulta, exportación, carga de datos de tabla, carga del árbol, conexión).
 - Barra de actividad en la barra de estado: spinner animado, qué se ejecuta (conexión, base, `SELECT …` abreviado), tiempo transcurrido en vivo (`0:07`) y la tecla para cancelar (`esc`). Si hay varias tareas, contador «2 en curso».
 - En la pestaña de la consola y en la pestaña de datos que ejecuta: spinner y color de ambiente pulsando; el botón Ejecutar pasa a Detener. La sentencia en curso queda resaltada en el editor (P2) con marca de «ejecutando».
@@ -55,7 +76,7 @@ Resuelto: kitty mandaba `\r`; con el `map` de `docs/terminal.md` funciona. Falta
 - Aceptación: una consulta de 10 s (`SELECT SLEEP(10)`) muestra spinner y contador desde el primer segundo hasta que termina o se cancela; la prueba real con Docker verifica que el indicador aparece, avanza y desaparece, que `esc` lo detiene, y que no queda ninguno tras un error o una conexión perdida.
 
 ## P2c. Avisos más sutiles y centro de notificaciones
-**Estado P2c: parte barata HECHA (2026-11-25):** avisos rutinarios (`routine=True`) solo al registro y «Mensajes», máximo 3 visibles, fusión `×N` en 1 s, tiempos 2,5/6/10 s, errores sin fusionar ni perderse (`toasts.py`). **Pendiente:** aspecto sutil (sin borde grueso, barra de severidad, ancho 60, esquina), centro de notificaciones (pantalla, insignia, filtros, 200 últimas), `notifications` en `theme.toml` (`mode`, tiempos, posición, `toast`), contraste del aviso en los 4 temas.
+**Estado P2c: HECHO en el stage (2026-11-25)** (aspecto sutil, centro `f10`, insignia, `[notifications]` con `mode` y `toast`, 200 últimas; ; `timeout_info`, `timeout_warning`, `timeout_error` (1 a 60 s) y `position` ya configurables en `theme.toml`, 2026-11-25). Antes: parte barata HECHA: avisos rutinarios (`routine=True`) solo al registro y «Mensajes», máximo 3 visibles, fusión `×N` en 1 s, tiempos 2,5/6/10 s, errores sin fusionar ni perderse (`toasts.py`). **Pendiente:** aspecto sutil (sin borde grueso, barra de severidad, ancho 60, esquina), centro de notificaciones (pantalla, insignia, filtros, 200 últimas), `notifications` en `theme.toml` (`mode`, tiempos, posición, `toast`), contraste del aviso en los 4 temas.
 Medido: la tui emite 186 llamadas a `notify` (83 de advertencia o error, ~100 informativas). Al ejecutar varias cosas seguidas los avisos «Ejecutando…», «Ejecución completada…» y «N filas cargadas» se apilan sobre los resultados (Textual los muestra 5 s, con borde, sin límite de cantidad). El registro `notifications_log` ya existe (lo usan las pruebas).
 - **Tres niveles:**
   - *Estado rutinario* (ejecutando, completada, N filas cargadas, pestaña cerrada, panel visible/oculto, conectando): sin aviso emergente. Va a la barra de actividad (P2b), a la pestaña «Mensajes» y al centro de notificaciones.
@@ -69,6 +90,8 @@ Medido: la tui emite 186 llamadas a `notify` (83 de advertencia o error, ~100 in
 - **Orden (decidido por Jesús):** se entrega todo junto en un mismo paso (niveles, aspecto sutil, fusión, centro, configuración). Dentro del paso, primero lo barato (política de niveles y tope de 3 visibles) y luego el centro. Depende de P2b: la barra de actividad sustituye a los «Ejecutando…», así que P2b y P2c van seguidos.
 
 ## P3. Recordar el estado al cerrar y reabrir (sesión)
+**Estado P3: HECHO en `tui` (2026-11-25)** sin Docker: `session_state.py`, `restore.py`, `theme.toml` (`restore`, `restore_production_text`) y `tests/test_tui_session_restore.py` (ver `services/tui/README.md`, «Recordar la sesión»). **Pendiente:** el eval real con Docker (abajo); verificar a mano SIGHUP en kitty+tmux (cerrar la ventana y reabrir); opción «reconectar al inicio» (fuera de alcance por decisión: nada conecta solo); restaurar marcas de ejecución y el centro de notificaciones (no se restauran por ahora); base distinta por consola de una misma conexión (hoy gana la de la consola activa); reordenar pestañas (P4) cuando exista.
+- **Eval real pendiente (un caso corto dentro del humo, MySQL):** abrir la tui real con 3 consolas (una en producción con texto), 2 tablas con filtros y página 2 y el árbol con una base expandida; salir con `ctrl+q`; comprobar `session.toml` (0600, sin el texto de producción); reabrir y ver todo sin conexiones (cero sesiones al servidor); ejecutar desde una consola (conecta y la base guardada queda activa con `USE`); clic en «Cargar datos» y ver las filas y la página correctas; archivo corrupto cae limpio con aviso.
 Archivo de estado propio (`session.toml`, directorio de estado `~/.local/state/tdb`, 0600, escritura atómica, tolerante a corrupción y versionado). Guardado con retardo (2 s) ante cambios y al salir (también al cerrar la terminal).
 - **Árbol:** nodos expandidos, nodo seleccionado y filtro.
 - **Consolas:** las pestañas de editor con su texto, cursor, conexión, base elegida, pestaña activa y orden. Los textos pueden tener datos sensibles: archivo 0600, opción `restore = false` y modo «no recordar texto» en conexiones de producción.
@@ -78,14 +101,19 @@ Archivo de estado propio (`session.toml`, directorio de estado `~/.local/state/t
 - Aceptación: cerrar con 3 consolas, 2 tablas y el árbol expandido, reabrir y encontrar lo mismo; archivo corrupto cae a estado limpio con aviso; ninguna prueba toca el HOME real.
 
 ## P4. Pestañas más visibles (diseño)
+**Estado P4: HECHO en el stage (2026-11-25)** salvo reordenar pestañas (`tab_label.py`, `app.refresh_tabs`, `DataTabBar`). `ctrl+pageup/pagedown` hechos. «Modificada» en consolas = texto cambiado desde la creación o la última ejecución; en datos = filtros sin aplicar (más los cambios de celdas pendientes de P5).
 - Pestaña activa con fondo propio y subrayado del color del ambiente; inactivas legibles (no atenuadas hasta desaparecer), con insignia del ambiente, icono por tipo (consola o tabla) y motor, marca de «modificada», botón de cierre y desbordamiento con desplazamiento.
 - Atajos para cambiar de pestaña (`ctrl+pageup`/`ctrl+pagedown`) y reordenar. Revisar contraste en los 4 temas catppuccin con la prueba existente.
 
 ## P5. Grid editable (antes 7.4)
+**Estado P5: HECHO en `tui` (2026-11-25)** sin Docker: `edit_model.py`, `grid_edit.py`, `edit_screens.py`, `table_edits.py` (ver `services/tui/README.md`, «Cuadrícula editable»). `session`, `driver` y `contracts` ya estaban. Falta el eval real con Docker (ver abajo) y la verificación manual en kitty de `ctrl+0`/`alt+0`. Añadido (2026-11-25): `esc` cancela el envío en curso con `session.cancel()` (pendientes intactos, «Ediciones canceladas, nada se aplicó») y los pendientes persisten en `session.toml` (no en producción) y se reaplican al cargar la pestaña con «N cambios pendientes recuperados»; eval real: cancelar un `apply_edits` lento y reabrir con pendientes.
 - Celdas editables con `F2` o doble clic, cambios pendientes resaltados, `Submit` y `Revert`, vista previa del `UPDATE` exacto, ejecución en una transacción por plan, guard y política del ambiente, historial.
 - Contrato nuevo (v6): `RowChange`; `driver.apply_changes` parametrizado, `session.apply_edits`. Solo con clave primaria o única; sin ella, solo lectura con aviso. Insertar y borrar filas en un segundo paso.
 
+- **Eval real pendiente (un caso corto por motor, dentro del humo):** abrir una tabla con PK en la tui real, editar una celda, ver la vista previa, enviar y comprobar en el servidor el valor nuevo; un insert y un delete en la misma pasada; un conflicto (otro cliente borra la fila) que debe dar `EditFailed` con rollback y los pendientes intactos; ambiente con `confirm_typing_name`; ambiente `read_only` sin botones; tabla sin PK y vista de solo lectura; MongoDB por `_id` con un campo anidado de solo lectura y claves no texto (ObjectId, fecha, decimal) para confirmar que el texto de la clave encuentra la fila.
+
 ## P6. Gestor de conexiones dentro de la tui (aprobado por Jesús)
+**Estado P6: HECHO en `tui` (2026-11-25)** sin Docker: `conn_model.py`, `conn_form.py`, `conn_manager.py`, `conn_ops.py` y `tests/test_tui_connmgr.py` (ver `services/tui/README.md`, «Gestor de conexiones (P6)»). `session.store_password` ya existe y hay caso real (`test_tui_flows_conn_manager`; no se ha cotejado contra toda la aceptación de abajo). (3) HECHO (2026-11-25): «Importar de DataGrip…» abre un modal con ensayo y aplicar (`import_screen.py`; `test_tui_structure.py` permite `tdb_importer`); límite: si el grupo de DataGrip no tiene ambiente y política en un `policies.toml` ya existente, el ensayo lo avisa y «Aplicar» queda deshabilitado (el importer no crea políticas al fusionar); (4) verificar a mano en kitty la tecla `alt+c`.
 Hoy solo se importan conexiones; hay que poder crear, editar, duplicar y eliminar. Va después de P5. `config` ya ofrece `add_connection`, `update_connection`, `remove_connection`, `update` y `update_policies` con bloqueo de archivo y escritura atómica; `contracts` valida cada campo; `secrets` maneja el llavero.
 - **Gestor (pantalla propia):** se abre con tecla, paleta y clic derecho en el árbol («Nueva conexión», «Editar», «Duplicar», «Eliminar»). Lista con carpetas y ambientes a la izquierda y formulario a la derecha; mover una conexión de carpeta y renombrar carpetas.
 - **Formulario (modal grande, diseño 7.2), con pestañas:**
@@ -103,27 +131,75 @@ Hoy solo se importan conexiones; hay que poder crear, editar, duplicar y elimina
 - **Pruebas y evals:** propiedad (todo formulario válido produce un `connections.toml` que `load_dir` acepta; uno inválido nunca se guarda); búsqueda automática de que la contraseña no aparece en archivos, historial ni logs; edición concurrente con el bloqueo de archivo; clics reales con posiciones estables al enfocar; eval real con Docker: crear una conexión en la tui, probarla, conectar, editarla, reconectar y borrarla, con un caso por túnel ssh y uno con TLS; sabotajes.
 - **Entrega sugerida:** primero formulario, probar conexión y contraseña (con contrato v6); después gestor de ambientes y carpetas.
 
+## Ajustes de diseño tras revisar capturas (2026-11-25, hechos, solo `tui`)
+- **Colores de ambiente armonizados con el tema.** Antes: color de `connections.toml` tal cual. Ahora: acento Catppuccin si es saturado (50 % o más) o está a 35° o menos; si no, 70 % color (saturación 80 %) y 30 % fondo; texto a 4.5:1. `theme.toml` `[environments] harmonize` (true por defecto).
+- **Borde del editor.** Antes: color crudo del ambiente siempre. Ahora: `round` de 1 celda con color armonizado solo con foco; sin foco, `$panel`. El borde se mantiene fino (`round`) siempre; `tab` salta los divisores.
+- **Árbol sin barra horizontal.** Antes: `overflow-x: auto`. Ahora: `hidden`, nombres con `…` y tooltip.
+- **Pestañas del editor.** Antes: relleno 0 1 sin margen (2 celdas sin color entre textos). Ahora: relleno 0, margen derecho 1 y espacios dentro de la etiqueta coloreada.
+- **Reparto de fábrica.** Antes: 50/50. Ahora: 40 % editor y 60 % resultados; `layout.toml` guardado manda y «Restablecer diseño» usa los nuevos valores.
+
+## Modo vim (editor intercambiable normal/vim)
+**Estado: HECHO en `tui` (2026-11-25)** sin Docker: motor `vimedit` integrado (`vim_mode.py`, `vim_actions.py`, `theme.toml` `[editor] mode`, `alt+v` y paleta, indicadores, `:w` `:q` `:wq` `:run`, ratón, autocompletado en Insert). Detalle y reparto de teclas en `services/tui/README.md`, «Modo vim».
+- **Límites:** cursor de Insert subrayado (no barra); sin bloque visual, marcas ni lo demás de `vimedit` «No soportado»; yank sin portapapeles del sistema; registros por consola; una edición externa de más de 50 000 caracteres (o con `ctrl+r`/`ctrl+v` a medias) reinicia el motor y pierde deshacer y registros; la tui usa `App._check_bindings` y `TextArea._end_mouse_selection` (privadas de Textual 8.2.8: revisar al subir de versión).
+- **Pendiente:** verificar a mano `alt+v` y `alt+shift+r` en kitty+tmux. Caso real: `test_tui_flows_vim` (fuera del humo).
+
+## Vim fuera del editor, foco visible y árbol ocultable (pedido tras usar el modo vim)
+**Estado: HECHO en `tui` (2026-11-25)** sin Docker, sin stage ni commit (`vim_nav.py`, `panel_focus.py`, `sidebar.py`; detalle y teclas en `services/tui/README.md`: «Foco visible y saltos entre paneles», «Ocultar el árbol» y «Teclas vim por panel»; pruebas en `tests/test_tui_vim_panels.py`).
+- Árbol en modo vim: escribir no busca; `j k h l`, `gg G`, `ctrl+d ctrl+u`, contadores, `o`; `/` o `ctrl+f` buscan, `Enter` vuelve al árbol y `n N` recorren. En modo normal sigue igual.
+- Foco visible en los dos modos: borde fino de acento (ambiente en el editor), `tab` sin parar en divisores ni barras de pestañas y `▌` en la cabecera; `alt+h/j/k/l` saltan entre paneles (se descartó `ctrl+w` como prefijo: ya cierra la pestaña).
+- Cuadrículas en modo vim: movimiento, `y`/`yy`, `s` ordenar, `i a enter u dd o` en datos.
+- Árbol ocultable: icono `⇤` en su cabecera, menú, paleta y `ctrl+b`; tira `⇥` para mostrarlo; se recuerda en `layout.toml`.
+- Arreglados: `alt+shift+r` bajo tmux (llegaba como `alt+R`); pendientes del grid que se perdían sin preguntar al salir (producción, `restore = false`) o al cerrar una pestaña sin cargar; `theme.toml` inválido reactivaba `restore`.
+- **Pendiente:** probar a mano `alt+h/j/k/l`, `alt+shift+r` y los clics en `⇤`/`⇥` en kitty+tmux; preguntar por pendientes también al desconectar, borrar tabla o cambiar de base en PostgreSQL.
+
+**Temas (HECHO en el stage, 2026-11-25; cerrado, no se tocan más).** El contenido se pintaba con el escalón claro de Textual (mocha `#313244` en lugar de `#1e1e2e`): ahora cada tema usa su fondo original, con árbol más oscuro. Sintaxis propia en Dracula, Tokyo Night, Nord y Gruvbox, y números SQL con su color.
+
+## P7. Selección múltiple en las cuadrículas y copia con formato por defecto (pedido por Jesús, próximo)
+Hoy solo se copia una celda, una fila o una columna. Falta seleccionar un conjunto, como en DataGrip (selección rectangular y «Copiar con el extractor de datos», formato CSV o JSON), en los resultados del editor y en la cuadrícula de una tabla.
+
+**Selección**
+- Rectángulo con `shift`+flechas, `shift`+clic y arrastre del ratón; `ctrl+a` todo lo cargado; `esc` limpia.
+- Fila completa con clic en el número de fila (nueva columna de numeración); columna completa con `alt`+clic en el encabezado (el clic simple sigue ordenando).
+- `ctrl`+clic suma celdas o filas no contiguas (segundo paso).
+- En modo vim: `v`, `V` y `ctrl+v` entran en selección (celda, fila, bloque), `h j k l` la extienden, `y` copia y `esc` sale; `yy` sigue copiando la fila.
+- La selección se resalta con color del tema y la barra muestra el contador («7 filas × 6 columnas»), y suma, promedio, mínimo y máximo si las celdas son numéricas.
+
+**Formato por defecto**
+- Opciones: CSV, TSV, JSON, NDJSON, Markdown y `INSERT` SQL (y su equivalente en Mongo).
+- Selector visible en la barra de la cuadrícula y de resultados («CSV ▾»), como DataGrip; se guarda en `theme.toml` (`[copy] format`, `headers = true|false`, representación de NULL).
+- `ctrl+c` copia la selección (o la celda si no hay selección) con el formato por defecto. Menú de clic derecho: «Copiar (CSV)», «Copiar como…» (sin cambiar el predeterminado), «Cambiar formato…», «Copiar suma» y, en tabla editable, «Poner NULL» y «Borrar filas» sobre la selección.
+- `c` y `C` siguen copiando celda y fila.
+
+**Técnica**
+- El `DataTable` de Textual no admite selección múltiple: una subclase propia guarda los rectángulos y repinta solo las celdas visibles, sin cambiar anchos ni alturas (los clics dependen de posiciones estables).
+- La serialización reutiliza `services/export` (mismo escapado que exportar); se amplía allí con TSV, Markdown e `INSERT` con pruebas. El `INSERT` usa el citado de `session` y el constructor de `preview_edits`, nunca texto armado en la tui.
+- El portapapeles usa la ruta actual (`tmux load-buffer -w` u OSC 52), con tope de tamaño (≈5 MB o 100 000 celdas) y aviso claro; solo copia lo cargado y avisa si quedan páginas. Nada de lo copiado se registra en historial ni logs.
+- El filtro por selección (`WHERE col IN (...)`) y las celdas no contiguas quedan para el segundo paso.
+
+**Aceptación y pruebas (las indispensables)**
+- Arrastrar 7 filas × 6 columnas copia exactamente esas celdas en el formato elegido, con y sin encabezados, con NULL y textos con comas, comillas y saltos de línea bien escapados.
+- Cambiar el formato por defecto se recuerda al reabrir; JSON copiado es válido; selección en modo vim equivalente.
+- Selección grande no congela la interfaz; el portapapeles bajo tmux recibe el texto (eval real).
+- Orden de entrega: primero rectángulo, filas, columnas, `ctrl+c` y formato por defecto; luego no contiguas, agregados, filtrar y operaciones sobre la selección.
+
+## P8. Indicador del modo vim abajo a la derecha (pedido por Jesús, próxima sesión)
+Hoy `-- NORMAL --` sale a la izquierda de la barra de contexto, sobre el editor. Moverlo a la esquina inferior derecha, en la barra de teclas, justo a la izquierda de `^p palette`.
+
+- Solo en modo vim; en modo normal no ocupa espacio. Muestra NORMAL, INSERT, VISUAL, V-LINE, REPLACE y la línea `:` o el aviso corto que hoy comparta ese sitio.
+- Color por modo (con los colores del tema, contraste 4.5:1), ancho fijo para que el pie no se mueva al cambiar de modo.
+- La barra de contexto deja de mostrarlo. En terminales angostas el indicador tiene prioridad sobre las ayudas de teclas.
+- Pruebas: posición junto a `palette`, cambio de texto al pasar de Normal a Insert, ausente en modo normal y sin saltos a 60 columnas.
+
 ## Diferido
-- Editor basado en vim (o editor intercambiable): replantear después de P5.
 - `Tx` manual.
 
 ---
-# Estado al cerrar la jornada (2026-11-25) y cómo reanudar
+# Estado (2026-11-26)
 
-## Hecho y en el stage (sin commit)
-Fases 1 a 6, 5b y de la 7: 7.1 (contexto, menús con clic, foco), 7.2 (tema Catppuccin mocha, modales y botones planos), 7.3 (divisores, árbol de esquema, panel de datos, menú de tabla), IPv6/saltos/ssh huérfano, bloqueo de `config`, `list_schemas`/vistas/citado en `session` y `driver`, árbol PostgreSQL por esquemas, Vaciar y Eliminar con modal propio, exportar sin tope, aislamiento de pruebas de la tui. `ctrl+enter` funciona con el `map` de kitty (`docs/terminal.md`).
+Todo lo posterior a `1fbd95b` está en el stage, sin commit: modo vim (`vimedit` y tui), vim en árbol y cuadrículas, foco visible, árbol ocultable, temas sobre su fondo original, contrato v7, evals nuevos, la corrección del cuelgue, `scripts/scan_sensitive.py` y documentación. Sigue: commits de Jesús y después los hallazgos del punto 4, P8 y P7.
 
-## Para reanudar (en este orden)
-0. **Ya arreglado al cerrar:** la prueba de `test_tui_data_panel.py` ahora sostiene la ejecución con `release`; el eval de diseño pasó a 28 trozos de 5 pasos; la guarda del HOME real solo vigila presencia de archivos (el uso real de tdb escribe `layout.toml` a la vez). Aún falla 1 de ~4 corridas de la puerta cuando la máquina está muy cargada (`test_tui_layout_eval.py[4]`, 68 s en lugar de 40): revisar o mover esos trozos a `timing`.
-1. **(histórico) Prueba intermitente:** `services/tui/tests/test_tui_data_panel.py:531` (`test_si_el_editor_esta_ejecutando_la_carga_avisa_y_no_se_queda_cargando`). La ejecución de 0,4 s termina antes del doble clic con la máquina cargada. Arreglo: sostener la ejecución con el evento `release` de `FakeSession` en vez de `latency=0.4`. Además `test_tui_layout_eval.py[2]` y `[3]` pasan de 5 s con carga alta: partirlos.
-2. **Evals reales (`scripts/evals/e2e/`):**
-   - Quitar el `xfail(strict=True)` de `test_tui_table_pg_tree_lists_tables_of_the_connected_database` y adaptar los evals de PostgreSQL al nivel de esquema nuevo (base → esquema → tablas).
-   - `tui_exit_helpers.py:485` usa `state_dir=None`: inyectar un directorio temporal en los evals `tui_{remember,phase5,mongo,exit}` para que no escriban `~/.local/state/tdb`. (El `layout.toml` real de las 21:28 pudo ser tu uso normal de la tui o un eval; no se borró.)
-   - Sumar `list_schemas` y vistas a los evals de metadatos (`test_table_meta_eval.py`) y correr Docker completo por trozos con `timeout`.
-3. **Cierre de la Fase 7.3:** `uv run pytest -q -n auto` verde, `gate.sh --full`, Docker completo, `advisor` (pendiente: no se ha pasado en 7.x), stage y mensaje de commit.
-4. **Autocompletado PostgreSQL:** sugerir esquemas no públicos (hoy pide `list_tables(None)`).
-5. Luego, en orden: (P2 y P2b hechos; P2c barato hecho) resto de P2c (aspecto y centro), P1 (buscador del árbol), P3 (restaurar sesión), P4 (pestañas), P5 (grid editable), P6 (gestor de conexiones).
+Las notas «eval real pendiente» de P1 a P6 ya tienen al menos un caso en `scripts/evals/e2e/test_tui_flows_eval.py`; no se ha cotejado cada lista de aceptación.
 
 ## Pendientes tuyos
-- Hacer el commit único, instalar el hook de push (`uv run pre-commit install --hook-type pre-push`) y programar `scripts/nightly.sh`.
-- Verificar el CI en GitHub y Mac (sin verificar).
+- Verificar en kitty con tmux: `alt+v`, `alt+shift+r`, `alt+h/j/k/l`, `alt+c`, `alt+0` y los clics en `⇤`/`⇥`.
+- Decidir licencia y visibilidad del repo; revisar el CI de GitHub y probar en Mac.
