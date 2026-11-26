@@ -28,6 +28,7 @@ class TabInfo:
     badge: tuple[str, str] | None = None
     modified: bool = False
     spin: str = ""
+    flash: bool = False  # destello al terminar una tarea de una pestaña que no se estaba viendo
 
 
 def engine_tag(engine: object) -> str:
@@ -59,4 +60,6 @@ def tab_label(info: TabInfo, close: str, quiet: str, *, lead: str = "", trail: s
     if info.badge is not None:
         bg, fg = info.badge
         text.stylize(f"{fg} on {bg}")
+    if info.flash:
+        text.stylize("bold reverse")  # invierte los colores: mismo ancho y mismo contraste
     return text

@@ -10,7 +10,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
-from tdb_contracts import Action, EditKind, Statement, StatementKind
+from tdb_contracts import MAX_CHANGES, Action, EditKind, Statement, StatementKind
 from tdb_session.api import Confirmation, ConfirmationRequired, EditFailed, PlanRejected
 
 from tdb_tui.data_model import TableTab
@@ -25,7 +25,9 @@ from tdb_tui.edit_model import (
 )
 from tdb_tui.edit_screens import PreviewEditsModal, summary
 from tdb_tui.flow import Gate, GateKind, describe_error
+from tdb_tui.grid_copy import MAX_CELLS as MAX_SELECTED_CELLS
 from tdb_tui.grid_edit import pending_text
+from tdb_tui.grid_select import Rect, area, cells_of
 from tdb_tui.model import cell_text
 from tdb_tui.screens import ChoiceModal, ConfirmRunModal
 
@@ -104,6 +106,10 @@ class TableEdits:
             return
         if not self._edit_ok(tab):
             return
+        rects = panel.grid.selection_rects()
+        if rects and action in ("set_null", "delete_row"):
+            self._on_selection(tab, action, rects)
+            return
         coord = panel.grid.cursor_coordinate
         row, col = coord.row, coord.column
         if action == "add_row":
@@ -120,6 +126,73 @@ class TableEdits:
             self._toggle_delete(tab, row)
         elif action == "dup_row":
             self._duplicate(tab, row)
+
+    # ------------------------------------------------------------ selección
+
+    def _on_selection(self, tab: TableTab, action: str, rects: list[Rect]) -> None:
+        """Poner NULL o borrar sobre la selección: solo cambia lo pendiente; sale por Submit."""
+        if area(rects) > MAX_SELECTED_CELLS:
+            self._warn(f"Selección demasiado grande (tope {MAX_SELECTED_CELLS} celdas)")
+            return
+        cells = [(r, c) for r, c in cells_of(rects) if r < tab.view_rows]
+        n = len(tab.rows)
+        edits = tab.edits
+        touched = {r for r, _ in cells if r < n}
+        total = len(set(edits.updates) | edits.deletes | touched) + len(edits.inserts)
+        if total > MAX_CHANGES:
+            self._warn(
+                f"Son {total} filas con cambios y un envío admite {MAX_CHANGES}: "
+                "selecciona menos o envía antes los pendientes"
+            )
+            return
+        grid = self.data_panel.grid  # type: ignore[attr-defined]
+        saved = grid.snapshot()
+        if action == "delete_row":
+            message, severity = self._delete_rows(tab, sorted({r for r, _ in cells}))
+        else:
+            message, severity = self._null_cells(tab, cells)
+        self._refresh(tab)
+        grid.restore(saved)
+        self.notify(message, severity=severity)  # type: ignore[attr-defined]
+
+    def _delete_rows(self, tab: TableTab, rows: list[int]) -> tuple[str, str]:
+        """Marca (no alterna) las filas cargadas y descarta las nuevas sin enviar."""
+        n = len(tab.rows)
+        for row in sorted(rows, reverse=True):  # las nuevas se quitan de atrás hacia delante
+            tab.edits.mark_delete(row, n)
+        marked = sum(1 for r in rows if r < n)
+        parts = []
+        if marked:
+            parts.append(f"{marked} fila(s) marcadas para borrar")
+        if len(rows) > marked:
+            parts.append(f"{len(rows) - marked} fila(s) nuevas descartadas")
+        return "; ".join(parts) or "No hay filas que borrar", "information"
+
+    def _null_cells(self, tab: TableTab, cells: list[tuple[int, int]]) -> tuple[str, str]:
+        n = len(tab.rows)
+        done = 0
+        reasons: dict[str, int] = {}
+        for row, col in cells:
+            reason = self._cell_block(tab, row, col) or self._null_block(tab, col)
+            if reason:
+                reasons[reason] = reasons.get(reason, 0) + 1
+                continue
+            original = tab.rows[row][col] if row < n else None
+            tab.edits.set_cell(row, n, tab.columns[col].name, None, original)
+            done += 1
+        message = f"NULL en {done} celda(s)"
+        if not reasons:
+            return message, "information"
+        why = "; ".join(f"{text} ({count})" for text, count in list(reasons.items())[:3])
+        return f"{message}; {sum(reasons.values())} sin cambios: {why}", "warning"
+
+    def _null_block(self, tab: TableTab, col: int) -> str:
+        """Motivo por el que la columna no admite NULL ("" si lo admite)."""
+        name = tab.columns[col].name
+        column = next(
+            (c for c in (tab.schema.columns if tab.schema else ()) if c.name == name), None
+        )
+        return f"{name} no admite NULL" if column is not None and not column.nullable else ""
 
     def _edit_ok(self, tab: TableTab) -> bool:
         """`False` (con aviso) si la pestaña no se puede editar ahora."""
@@ -187,8 +260,8 @@ class TableEdits:
             (c for c in (tab.schema.columns if tab.schema else ()) if c.name == column.name), None
         )
         if text is None:
-            if schema_col is not None and not schema_col.nullable:
-                self._warn(f"{column.name} no admite NULL")
+            if reason := self._null_block(tab, col):
+                self._warn(reason)
                 return False
             value = None
         elif typed and original is None and row < n and text == "":

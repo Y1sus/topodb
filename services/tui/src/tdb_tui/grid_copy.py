@@ -15,7 +15,15 @@ from tdb_contracts import ChangeSet, EditKind, RowChange
 from tdb_export import render_selection
 
 from tdb_tui.flow import describe_error
-from tdb_tui.grid_select import Rect, SelectableTable, size_text
+from tdb_tui.grid_select import (
+    SelectableTable,
+    area,
+    cells_of,
+    shape_text,
+    size_text,
+    table_region,
+)
+from tdb_tui.grid_stats import Stats, number_text, plain_number, stats_of, stats_text
 from tdb_tui.menu import SEP, ContextMenu, MenuItem
 from tdb_tui.model import cell_text
 from tdb_tui.theme import COPY_CHOICES, persist_copy_pref
@@ -77,6 +85,7 @@ class GridCopy:
     # ------------------------------------------------------------- mensajes
 
     def on_selectable_table_selection_changed(self, msg: SelectableTable.SelectionChanged) -> None:
+        msg.table.summary = self.selection_summary(msg.table)
         if msg.table.id == "d-table":
             self.data_panel.show_status()  # type: ignore[attr-defined]
         else:
@@ -84,6 +93,38 @@ class GridCopy:
 
     def on_selectable_table_copy_requested(self, msg: SelectableTable.CopyRequested) -> None:
         self.copy_selection(msg.table)
+
+    # -------------------------------------------------------------- resumen
+
+    def selection_stats(self, table: SelectableTable) -> Stats | None:
+        """Agregados de las celdas seleccionadas; `None` sin números o si pasa del tope."""
+        view = self._copy_view(table)
+        rects = table.selection_rects()
+        if view is None or not rects or area(rects) > MAX_CELLS:
+            return None
+        return stats_of(view.value(r, c) for r, c in cells_of(rects) if r < view.rows)
+
+    def selection_summary(self, table: SelectableTable) -> str:
+        """Texto de la barra: forma de la selección y, si hay números, sus agregados."""
+        rects = table.selection_rects()
+        if not rects:
+            return ""
+        if len(rects) == 1:
+            text = size_text(rects[0])
+        else:
+            cells = len(cells_of(rects)) if area(rects) <= MAX_CELLS else area(rects)
+            text = f"{len(rects)} bloques · {cells} celdas"
+        if stats := self.selection_stats(table):
+            text = f"{text} · {stats_text(stats)}"
+        return f"selección: {text}"
+
+    def copy_sum(self, table: SelectableTable) -> None:
+        stats = self.selection_stats(table)
+        if stats is None:
+            self.notify("No hay números en la selección", severity="warning")  # type: ignore[attr-defined]
+            return
+        self.copy_to_clipboard(plain_number(stats.total))  # type: ignore[attr-defined]
+        self.notify(f"Suma de {stats.count} celda(s): {number_text(stats.total)}", timeout=3)  # type: ignore[attr-defined]
 
     # --------------------------------------------------------------- copiar
 
@@ -129,33 +170,41 @@ class GridCopy:
         if view is None:
             self.notify("No hay celdas que copiar", severity="warning")  # type: ignore[attr-defined]
             return
-        selected = table.selection_rect()
-        rect: Rect
-        if selected is not None:
-            rect = selected
+        rects = table.selection_rects()
+        region: tuple[list[int], list[int]] | None
+        if rects:
+            if area(rects) > MAX_CELLS * 2:
+                self._too_big(area(rects))
+                return
+            region = table_region(rects)
+            if region is None:
+                self.notify(  # type: ignore[attr-defined]
+                    "Los bloques no comparten filas ni columnas: no se pueden copiar como tabla",
+                    severity="warning",
+                )
+                return
         elif everything:
-            rect = (0, view.rows - 1, 0, len(view.columns) - 1)
+            region = list(range(view.rows)), list(range(len(view.columns)))
         else:
-            row = min(table.cursor_row, view.rows - 1)
-            column = min(table.cursor_column, len(view.columns) - 1)
-            rect = (row, row, column, column)
-        top, bottom, left, right = rect
-        cells = (bottom - top + 1) * (right - left + 1)
-        if cells > MAX_CELLS:
-            self.notify(  # type: ignore[attr-defined]
-                f"Selección demasiado grande ({cells} celdas, tope {MAX_CELLS}): usa Exportar",
-                severity="error",
+            region = (
+                [min(table.cursor_row, view.rows - 1)],
+                [min(table.cursor_column, len(view.columns) - 1)],
             )
+        lines = [r for r in region[0] if r < view.rows]
+        columns = region[1]
+        cells = len(lines) * len(columns)
+        if cells > MAX_CELLS:
+            self._too_big(cells)
             return
-        single = selected is None and not everything
-        partial = view.more and not single and top == 0 and bottom == view.rows - 1
+        single = not rects and not everything
+        partial = view.more and not single and len(lines) == view.rows
         chosen = fmt or self.theme_state.copy.format  # type: ignore[attr-defined]
-        what = "" if single else f"{size_text(rect)} como {LABELS[chosen]}"
-        columns = list(range(left, right + 1))
-        rows = [[view.value(r, c) for c in columns] for r in range(top, bottom + 1)]
-        names = view.columns[left : right + 1]
+        shape = shape_text(len(lines), len(columns))
+        what = "" if single else f"{shape} como {LABELS[chosen]}"
+        rows = [[view.value(r, c) for c in columns] for r in lines]
+        names = [view.columns[c] for c in columns]
         if chosen == "insert":
-            given = [[view.given(r, c) for c in columns] for r in range(top, bottom + 1)]
+            given = [[view.given(r, c) for c in columns] for r in lines]
             job = self._insert_job(view, names, rows, given)
             if job is None:
                 return
@@ -163,9 +212,15 @@ class GridCopy:
             job = self._text_job(names, rows, chosen, single)
         self._deliver_copy(job, what, partial)
 
+    def _too_big(self, cells: int) -> None:
+        self.notify(  # type: ignore[attr-defined]
+            f"Selección demasiado grande ({cells} celdas, tope {MAX_CELLS}): usa Exportar",
+            severity="error",
+        )
+
     def copy_as(self, table: SelectableTable, fmt: str) -> None:
         """«Copiar como»: la selección o, sin ella, todo lo cargado; no cambia el predeterminado."""
-        everything = table.selection_rect() is None
+        everything = not table.selection_rects()
         if everything and table.id == "res-table" and fmt in ("csv", "json"):
             self.copy_loaded(fmt)  # type: ignore[attr-defined]  # idéntico al archivo exportado
             return
@@ -262,6 +317,7 @@ class GridCopy:
             for name in COPY_CHOICES
         }
         choices["copy_selection"] = lambda: self.copy_selection(self.grid_of(kind))
+        choices["copy_sum"] = lambda: self.copy_sum(self.grid_of(kind))
         choices["copy_format"] = lambda: self.open_copy_formats(selector)
         return choices
 

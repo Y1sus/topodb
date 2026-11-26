@@ -149,7 +149,7 @@ def _export_children(keymap: Mapping[str, tuple[str, ...]]) -> tuple[MenuItem, .
 
 
 def _copy_items(
-    keymap: Mapping[str, tuple[str, ...]], label: str, has_rows: bool
+    keymap: Mapping[str, tuple[str, ...]], label: str, has_rows: bool, numeric: bool = False
 ) -> list[MenuItem]:
     """Copiar con el formato por defecto, con otro (sin cambiarlo) o elegir el predeterminado."""
     formats = (
@@ -168,6 +168,7 @@ def _copy_items(
             enabled=has_rows,
             children=tuple(MenuItem(f"copy_{name}", text) for name, text in formats),
         ),
+        MenuItem("copy_sum", "Copiar suma", enabled=numeric),
         MenuItem("copy_format", "Cambiar formato de copia…"),
     ]
 
@@ -178,12 +179,13 @@ def results_items(
     has_rows: bool = True,
     has_more: bool = True,
     copy_label: str = "CSV",
+    numeric: bool = False,
 ) -> list[MenuItem]:
     return [
         MenuItem("copy_cell", "Copiar celda", _hint(keymap, "copy_cell"), has_rows),
         MenuItem("copy_row", "Copiar fila", _hint(keymap, "copy_row"), has_rows),
         MenuItem("copy_column", "Copiar columna", enabled=has_rows),
-        *_copy_items(keymap, copy_label, has_rows),
+        *_copy_items(keymap, copy_label, has_rows, numeric),
         SEP,
         MenuItem(
             "sort",
@@ -326,15 +328,27 @@ def data_items(
     editable: bool = False,
     cell_pending: bool = False,
     copy_label: str = "CSV",
+    numeric: bool = False,
+    selected: bool = False,
+    filterable: bool = False,
 ) -> list[MenuItem]:
     """Menú de las celdas del panel de datos; las entradas de edición solo si hay clave."""
     edit: list[MenuItem] = []
     if editable:
         edit = [
             MenuItem("edit_cell", "Editar", "F2", has_rows),
-            MenuItem("set_null", "Poner NULL", _hint(keymap, "set_null"), has_rows),
+            MenuItem(
+                "set_null",
+                "Poner NULL en la selección" if selected else "Poner NULL",
+                _hint(keymap, "set_null"),
+                has_rows,
+            ),
             MenuItem("revert_cell", "Deshacer cambio de la celda", enabled=cell_pending),
-            MenuItem("delete_row", "Borrar fila", enabled=has_rows),
+            MenuItem(
+                "delete_row",
+                "Borrar filas seleccionadas" if selected else "Borrar fila",
+                enabled=has_rows,
+            ),
             MenuItem("dup_row", "Duplicar fila como nueva", enabled=has_rows),
             SEP,
         ]
@@ -343,7 +357,8 @@ def data_items(
         MenuItem("copy_cell", "Copiar celda", _hint(keymap, "copy_cell"), has_rows),
         MenuItem("copy_row", "Copiar fila", _hint(keymap, "copy_row"), has_rows),
         MenuItem("copy_column", "Copiar columna", enabled=has_rows),
-        *_copy_items(keymap, copy_label, has_rows),
+        *_copy_items(keymap, copy_label, has_rows, numeric),
+        MenuItem("filter_selection", "Filtrar por selección", enabled=filterable),
         SEP,
         MenuItem("reload", "Recargar", _hint(keymap, "data_reload")),
         MenuItem("prev", "Página anterior", _hint(keymap, "data_prev_page"), has_prev),

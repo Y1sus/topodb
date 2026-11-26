@@ -11,6 +11,7 @@ SMOKE = re.search(r'^SMOKE_K="([^"]+)"', RUN, re.M).group(1).split(" or ")
 IN_SMOKE = (
     "test_tui_flows_grid_edit",
     "test_tui_flows_grid_copy",
+    "test_tui_flows_console_db",
     "test_tui_flows_restore",
     "test_tui_flows_warnings",
 )
@@ -24,7 +25,7 @@ def flows() -> list[ast.FunctionDef]:
 def test_each_flow_is_parametrized_by_engine_and_name_carries_none():
     """El carril de run_evals.sh sale del id: un motor en el nombre dejaría la prueba sin correr."""
     found = flows()
-    assert len(found) == 7
+    assert len(found) == 8
     for fn in found:
         assert not any(w in fn.name for w in ("mysql", "mariadb", "postgresql", "mongo")), fn.name
         marks = [ast.unparse(d) for d in fn.decorator_list]

@@ -25,6 +25,9 @@ TICK = 0.1
 TARGET_DELAY = 0.15
 
 
+FLASH_SECONDS = 1.5
+
+
 class ExecFeedback:
     """Mezcla para `TdbApp`: requiere `sessions`, `run_state`, `export_state`, `loads`, etc."""
 
@@ -32,6 +35,7 @@ class ExecFeedback:
         self.frame = 0
         self._anim: Any = None
         self._seen: dict[str, float] = {}
+        self.flashing: set[str] = set()
 
     # ------------------------------------------------------------------ reloj y tema
 
@@ -197,6 +201,24 @@ class ExecFeedback:
             text, bg = self.status_text()  # type: ignore[attr-defined]
             bar.show(text, bg, self.badge_text(bg) if bg else None)  # type: ignore[attr-defined]
 
+    # ------------------------------------------------------------------ destello
+
+    def flash_tab(self, key: str) -> None:
+        """Resalta un momento la pestaña `key` (`tab-N` de un editor o `data:<id>` de una tabla)."""
+        self.flashing.add(key)
+        self._paint_flash()
+
+        def end() -> None:
+            self.flashing.discard(key)
+            self._paint_flash()
+
+        self.set_timer(FLASH_SECONDS, end)  # type: ignore[attr-defined]
+
+    def _paint_flash(self) -> None:
+        self.refresh_tabs()  # type: ignore[attr-defined]
+        with contextlib.suppress(Exception):
+            self.data_panel.render_tabs()  # type: ignore[attr-defined]
+
     # ------------------------------------------------------------------ animación
 
     def _editors(self) -> list[Any]:
@@ -226,6 +248,7 @@ class ExecFeedback:
         """Un paso de animación: spinner, tiempos en vivo y rótulos; nunca cambia alturas."""
         items = self.activities()
         animated = [ed for ed in self._editors() if ed.marks.animated]
+        self.sync_run_button()  # type: ignore[attr-defined]
         if not items and not animated:
             self.stop_anim()
             self.refresh_status()  # type: ignore[attr-defined]

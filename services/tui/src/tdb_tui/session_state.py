@@ -21,6 +21,34 @@ VERSION = 1
 Path_ = tuple[str, ...]
 
 
+MAX_MARKS = 500  # por consola
+MAX_TEXT = 2000  # de cada mensaje guardado
+
+
+@dataclass(frozen=True)
+class SavedMark:
+    """Marca de una sentencia ya ejecutada; sin tiempos, que al reabrir engañarían."""
+
+    start: int
+    end: int
+    fp: str
+    state: str
+    detail: str = ""
+    message: str = ""
+    warnings: tuple[str, ...] = ()
+    rows: int | None = None
+    where: str = ""
+
+
+@dataclass(frozen=True)
+class SavedNotice:
+    message: str
+    severity: str
+    title: str = ""
+    at: float = 0.0
+    conn: str = ""
+
+
 @dataclass(frozen=True)
 class ConsoleState:
     conn: str | None = None
@@ -28,6 +56,7 @@ class ConsoleState:
     row: int = 0
     col: int = 0
     database: str | None = None
+    marks: tuple[SavedMark, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -53,10 +82,11 @@ class SessionState:
     data_tabs: tuple[DataTabState, ...] = ()
     active_data: int = 0
     data_visible: bool = False
+    notices: tuple[SavedNotice, ...] = ()
 
     @property
     def empty(self) -> bool:
-        return not (self.has_tree or self.consoles or self.data_tabs)
+        return not (self.has_tree or self.consoles or self.data_tabs or self.notices)
 
 
 def _str(raw: dict[str, Any], key: str, default: str = "") -> str:
@@ -93,6 +123,52 @@ def _tables(raw: dict[str, Any], key: str) -> list[dict[str, Any]]:
     return items
 
 
+def _marks(raw: Any) -> tuple[SavedMark, ...]:
+    """Lo dañado se descarta solo: perder una marca nunca cuesta las consolas."""
+    found = []
+    for item in raw if isinstance(raw, list) else []:
+        try:
+            warnings = item.get("warnings", [])
+            rows = item.get("rows")
+            if not all(isinstance(w, str) for w in warnings):
+                continue
+            found.append(
+                SavedMark(
+                    _int(item, "start", 0),
+                    _int(item, "end", 0),
+                    _str(item, "fp"),
+                    _str(item, "state"),
+                    _str(item, "detail"),
+                    _str(item, "message"),
+                    tuple(warnings),
+                    rows if isinstance(rows, int) and not isinstance(rows, bool) else None,
+                    _str(item, "where"),
+                )
+            )
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return tuple(found[:MAX_MARKS])
+
+
+def _notices(raw: Any) -> tuple[SavedNotice, ...]:
+    found = []
+    for item in raw if isinstance(raw, list) else []:
+        try:
+            at = item.get("at", 0.0)
+            found.append(
+                SavedNotice(
+                    _str(item, "message"),
+                    _str(item, "severity"),
+                    _str(item, "title"),
+                    float(at) if isinstance(at, (int, float)) else 0.0,
+                    _str(item, "conn"),
+                )
+            )
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return tuple(found)
+
+
 def parse_state(text: str) -> SessionState:
     """TOML -> estado; ante cualquier defecto lanza `ValueError` (las claves nuevas se ignoran)."""
     try:
@@ -115,6 +191,7 @@ def parse_state(text: str) -> SessionState:
             _int(c, "row", 0),
             _int(c, "col", 0),
             _opt(c, "database"),
+            _marks(c.get("marks")),
         )
         for c in _tables(raw, "consoles")
     )
@@ -152,6 +229,7 @@ def parse_state(text: str) -> SessionState:
         data_tabs=tuple(tabs),
         active_data=_int(raw, "active_data", 0),
         data_visible=visible,
+        notices=_notices(raw.get("notices")),
     )
 
 
@@ -201,6 +279,13 @@ def dump_state(state: SessionState) -> str:
         if c.database:
             lines.append(f"database = {quote(c.database)}")
         lines += [f"row = {c.row}", f"col = {c.col}", f"text = {quote(c.text)}"]
+        for m in c.marks:
+            lines += ["[[consoles.marks]]", f"start = {m.start}", f"end = {m.end}"]
+            lines += [f"fp = {quote(m.fp)}", f"state = {quote(m.state)}"]
+            lines += [f"detail = {quote(m.detail)}", f"message = {quote(m.message)}"]
+            lines += [f"warnings = {_list(list(m.warnings))}", f"where = {quote(m.where)}"]
+            if m.rows is not None:
+                lines.append(f"rows = {m.rows}")
     for t in state.data_tabs:
         lines += ["", "[[data_tabs]]", f"conn = {quote(t.conn)}", f"table = {quote(t.table)}"]
         if t.database:
@@ -214,6 +299,10 @@ def dump_state(state: SessionState) -> str:
         ]
         if t.pending:
             lines.append(f"pending = {quote(t.pending)}")
+    for n in state.notices:
+        lines += ["", "[[notices]]", f"at = {n.at!r}", f"severity = {quote(n.severity)}"]
+        lines += [f"title = {quote(n.title)}", f"conn = {quote(n.conn)}"]
+        lines.append(f"message = {quote(n.message)}")
     return "\n".join(lines) + "\n"
 
 

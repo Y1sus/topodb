@@ -273,7 +273,18 @@ La pestaña de datos de una tabla o colección se edita como en DataGrip. Todo c
 - `grid_select.py`: `SelectableTable`, base de la cuadrícula de datos y de resultados. La selección va de un ancla al cursor (bloque, filas o columnas); moverse sin extender la limpia, salvo en Visual. Resaltar solo repinta (`grid--selection`), sin cambiar anchos. Usa las cachés privadas `_row_render_cache` y `_line_cache` de Textual 8.2.8. Los mensajes fijan la cuadrícula como remitente: Textual no sube un mensaje más allá de su remitente y los paneles la llaman desde sus manejadores.
 - `grid_copy.py`: copia en un worker. Serializa `tdb_export.render_selection`; `INSERT` sale de `session.preview_edits` en lotes de 5000. Topes `MAX_CELLS` y `MAX_BYTES`; solo lo cargado; nada va al historial ni a registros. El guard de fórmulas va activo en CSV y TSV.
 - Preferencia en `theme.toml` `[copy]` (`format`, `headers`, `null`); al cambiarla desde la interfaz solo se reescribe esa clave.
-- Pendiente (segundo paso): celdas y filas no contiguas con `ctrl`+clic, suma, promedio, mínimo y máximo, filtrar por selección, y poner NULL o borrar filas sobre la selección.
+- Bloques: el activo va de ancla a cursor y `ctrl`+clic fija otros (`selection_rects`, tope `MAX_BLOCKS`). Copiar exige que formen tabla (`table_region`).
+- `grid_stats.py` (puro): suma exacta con `int` y `Decimal`, `float` solo si ya hay alguno; excluye `bool`, NULL, texto y no finitos. Solo hasta `MAX_CELLS`.
+- NULL y borrar (`table_edits._on_selection`): solo el búfer de pendientes, con tope `MAX_CHANGES` comprobado al seleccionar y la selección repuesta tras repintar.
+- Filtrar (`table_actions.filter_by_selection`): una columna; el texto del WHERE lo devuelve `session.filter_condition` y se aplica por el flujo normal (guard y un único SELECT).
+
+## Base por consola, orden de pestañas y botón Ejecutar
+
+- `console_db.py`: `SqlEditor.database` es la base de la consola. `_launch` y «Exportar todo» llaman `use_if_needed` en el worker, antes de planear; en PostgreSQL lanza en lugar de cambiar. La base de una consola solo cambia por acción del usuario o por lo que pase durante su propia ejecución, nunca por un `DatabaseChanged` suelto (al reconectar pisaría la de otra).
+- Barra de contexto: zona `run` («Ejecutar»/«Detener», mismo ancho), primera para que no la recorte un editor angosto.
+- Destello: `exec_feedback.flash_tab` (`FLASH_SECONDS`), estilo invertido sin cambiar anchos.
+- Orden de pestañas: `_move_console` mueve `Tab` y `TabPane` con `move_child` (no desmonta el editor) y usa `Tabs._highlight_active`, privado de Textual (en el canario `test_tui_textual_internals.py`).
+- `session.toml`: añade `[[consoles.marks]]` y `[[notices]]` sin subir de versión; lo dañado se descarta sin perder las consolas. `Notice.private` marca lo surgido con producción de por medio y no se guarda.
 
 ## Qué se ejecuta y cómo va (P2, P2b, P2c)
 

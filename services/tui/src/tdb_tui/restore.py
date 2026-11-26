@@ -5,7 +5,8 @@
 Nada se conecta solo: las consolas y tablas restauradas quedan «desconectadas» y la conexión se
 abre al usarlas (`after_connect`). El guardado es por sondeo: cada `STATE_POLL` s se compara la
 captura con la última guardada y se escribe cuando lleva `STATE_DELAY` s sin cambiar (y al salir).
-El texto de las consolas de producción no se guarda salvo `restore_production_text = true`.
+El texto de las consolas de producción no se guarda salvo `restore_production_text = true`; sus
+marcas de ejecución y los avisos surgidos con producción de por medio no se guardan nunca.
 """
 
 from __future__ import annotations
@@ -17,22 +18,78 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from tdb_contracts import Connection
+from textual.css.query import NoMatches
 from textual.widgets import TabPane
 
 from tdb_tui.data_model import TableTab
 from tdb_tui.flow import describe_error
+from tdb_tui.marks import IN_FLIGHT, Mark, MarkState, fingerprint
 from tdb_tui.model import is_mongo, is_production
+from tdb_tui.notifications import CAP, SEVERITIES, Notice
 from tdb_tui.pending_state import dump_pending, restore_pending
 from tdb_tui.session_state import (
+    MAX_MARKS,
+    MAX_TEXT,
     SESSION_FILE,
     ConsoleState,
     DataTabState,
+    SavedMark,
+    SavedNotice,
     SessionState,
     forget_state,
     load_state,
     save_state,
 )
 from tdb_tui.widgets import SqlEditor
+
+
+def saved_marks(ed: SqlEditor) -> tuple[SavedMark, ...]:
+    """Las marcas ya terminadas de una consola, listas para guardar."""
+    return tuple(
+        SavedMark(
+            m.start,
+            m.end,
+            m.fp,
+            m.state.value,
+            m.detail[:MAX_TEXT],
+            m.message[:MAX_TEXT],
+            tuple(w[:MAX_TEXT] for w in m.warnings),
+            m.rows_affected,
+            m.where,
+        )
+        for m in ed.sync_marks().marks[-MAX_MARKS:]
+        if m.terminal
+    )
+
+
+def restore_marks(ed: SqlEditor, saved: tuple[SavedMark, ...]) -> None:
+    """Repone las marcas cuyo texto sigue igual; sin tiempos."""
+    if not saved:
+        return
+    board = ed.sync_marks()
+    states = {s.value: s for s in MarkState if s not in IN_FLIGHT}
+    for m in saved:
+        state = states.get(m.state)
+        if state is None or not 0 <= m.start < m.end <= len(board.text):
+            continue
+        if fingerprint(board.text, m.start, m.end) != m.fp:
+            continue
+        board.marks.append(
+            Mark(
+                m.start,
+                m.end,
+                state,
+                m.fp,
+                detail=m.detail,
+                message=m.message,
+                warnings=m.warnings,
+                rows_affected=m.rows,
+                where=m.where,
+            )
+        )
+    board.touch()
+    ed.refresh()
 
 
 class SessionRestore:
@@ -88,7 +145,8 @@ class SessionRestore:
                     "" if secret else ed.text,
                     row,
                     col,
-                    self.database_of(ed.conn_id) if conn else None,  # type: ignore[attr-defined]
+                    self.console_database(ed) if conn else None,  # type: ignore[attr-defined]
+                    () if conn is not None and is_production(env, policy) else saved_marks(ed),
                 )
             )
         panel = self.data_panel  # type: ignore[attr-defined]
@@ -116,6 +174,11 @@ class SessionRestore:
             data_tabs=tuple(tabs),
             active_data=min(panel.active, max(len(tabs) - 1, 0)),
             data_visible=bool(panel.display),
+            notices=tuple(
+                SavedNotice(n.message[:MAX_TEXT], n.severity, n.title, n.at, n.conn)
+                for n in self.notifications_log  # type: ignore[attr-defined]
+                if not n.private
+            ),
         )
 
     def _pending_of(self, tab: TableTab) -> str:
@@ -283,6 +346,7 @@ class SessionRestore:
                 ],
                 state.selected,
             )
+        self._restore_notices(state)
         n_consoles, lost = await self._restore_consoles(state)
         n_tabs, lost_tabs = self._restore_data(state)
         skipped = lost + lost_tabs
@@ -298,6 +362,33 @@ class SessionRestore:
                 severity="warning",
                 timeout=10,
             )
+
+    def touches_production(self, conn: Connection | None) -> bool:
+        """Hay producción de por medio (activa, abierta o abriéndose); ante la duda, sí."""
+        try:
+            ids = set(self.sessions) | set(self.connecting)  # type: ignore[attr-defined]
+            if conn is not None:
+                ids.add(conn.id)
+            if (ed := self.active_editor()) is not None and ed.conn_id:  # type: ignore[attr-defined]
+                ids.add(ed.conn_id)
+            return any(
+                found is not None and is_production(*self._env_of(found))  # type: ignore[attr-defined]
+                for found in map(self.connection, ids)  # type: ignore[attr-defined]
+            )
+        except NoMatches:
+            return False  # la pantalla aún no está montada: no hay nada abierto
+        except Exception:  # noqa: BLE001
+            return True
+
+    def _restore_notices(self, state: SessionState) -> None:
+        """Los avisos de la vez anterior vuelven al centro como leídos, antes de los nuevos."""
+        old = [
+            Notice(n.message, n.severity, n.title, n.at, n.conn, read=True)
+            for n in state.notices
+            if n.severity in SEVERITIES
+        ]
+        log = self.notifications_log  # type: ignore[attr-defined]
+        log[:0] = old[-max(CAP - len(log), 0) :] if len(log) < CAP else []
 
     async def _restore_consoles(self, state: SessionState) -> tuple[int, int]:
         items: list[tuple[int, ConsoleState]] = []
@@ -336,10 +427,12 @@ class SessionRestore:
             return
         conn = self.connection(c.conn)  # type: ignore[attr-defined]
         ed.conn_id = c.conn
+        ed.database = c.database
         ed.set_engine(conn.engine if conn else None)
         if ed.text != c.text:
             ed.load_text(c.text)
         ed.mark_saved()
+        restore_marks(ed, c.marks)
         doc = ed.document
         row = min(c.row, max(doc.line_count - 1, 0))
         ed.move_cursor((row, min(c.col, len(doc.get_line(row)))))

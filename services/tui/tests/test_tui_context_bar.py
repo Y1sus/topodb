@@ -93,7 +93,7 @@ def test_indicador_read_only_solo_con_politica_de_solo_lectura(tmp_path):
 def test_conexion_sin_sesion_se_ve_desconectada_y_no_abre_selector():
     text, zones = render_bar(BarInfo("c", "dev", "#00aa00"))
     assert "desconectada" in text.plain and "▾" not in text.plain
-    assert zones and zones[0][2] == "db"
+    assert [z[2] for z in zones] == ["run", "db"]  # Ejecutar está; el clic en la base no abre nada
 
 
 def test_pestanas_muestran_conexion_y_color_del_ambiente(tmp_path):

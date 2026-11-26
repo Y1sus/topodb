@@ -25,7 +25,7 @@ from textual.widgets import Button, DataTable, Input, Static
 
 from tdb_tui.data_model import STUB_LABEL, TableTab
 from tdb_tui.grid_edit import CellEditor, EditBar
-from tdb_tui.grid_select import SelectableTable, size_text
+from tdb_tui.grid_select import SelectableTable
 from tdb_tui.keymap import (
     DATA_ACTIONS,
     EDIT_ACTIONS,
@@ -319,6 +319,16 @@ class DataPanel(Vertical):
             self.active = index
             self.render_current()
 
+    def move_tab(self, step: int) -> bool:
+        """Intercambia la pestaña activa con su vecina; `False` si ya está en el extremo."""
+        there = self.active + step
+        if not (0 <= self.active < len(self.tabs) and 0 <= there < len(self.tabs)):
+            return False
+        self.tabs[self.active], self.tabs[there] = self.tabs[there], self.tabs[self.active]
+        self.active = there
+        self.render_tabs()
+        return True
+
     def close(self, index: int | None = None) -> TableTab | None:
         i = self.active if index is None else index
         if not 0 <= i < len(self.tabs):
@@ -390,8 +400,8 @@ class DataPanel(Vertical):
         """Estado de la página y, si la hay, el tamaño de la selección (misma altura)."""
         tab = self.current
         text = tab.status() if tab else "Sin tabla abierta"
-        if rect := self.grid.selection_rect():
-            text = f"selección: {size_text(rect)} | {text}"
+        if self.grid.selection_rects() and self.grid.summary:
+            text = f"{self.grid.summary} | {text}"
         self.query_one("#d-status", Static).update(text)
 
     def _cell(self, tab: TableTab, row: int, col: int) -> Text | str:

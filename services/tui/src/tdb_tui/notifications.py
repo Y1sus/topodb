@@ -21,6 +21,7 @@ class Notice:
     at: float = field(default_factory=time.time)
     conn: str = ""
     read: bool = False
+    private: bool = False  # surgió con producción de por medio: no se guarda en disco
 
     @property
     def full(self) -> str:

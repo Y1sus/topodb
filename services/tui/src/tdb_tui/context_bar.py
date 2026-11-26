@@ -13,6 +13,7 @@ from textual.widgets import Static
 from tdb_tui.theme import NEUTRAL
 
 DB_ZONE = "db"
+RUN_ZONE = "run"
 NO_DB = "(sin base)"
 
 
@@ -28,10 +29,15 @@ class BarInfo:
     database: str | None = None
     connected: bool = False
     read_only: bool = False
+    running: bool = False
+    run_icon: str = ">"
+    stop_icon: str = "x"
+    run_color: str = ""
+    stop_color: str = ""
 
 
 class ContextBar(Static):
-    """Una línea: conexión, ambiente, base ▾ (abre el selector), Tx y read_only."""
+    """Una línea: Ejecutar o Detener, conexión, ambiente, base ▾ (selector), Tx y read_only."""
 
     DEFAULT_CSS = """
     ContextBar { height: 1; padding: 0 1; background: $panel; color: $text; }
@@ -39,6 +45,13 @@ class ContextBar(Static):
 
     class PickDatabase(Message):
         """Clic sobre el selector de base."""
+
+    class RunPressed(Message):
+        """Clic en «Ejecutar» o «Detener»; `stop` según lo que decía la barra al pulsar."""
+
+        def __init__(self, stop: bool) -> None:
+            super().__init__()
+            self.stop = stop
 
     def __init__(self, **kwargs: object) -> None:
         super().__init__("", markup=False, **kwargs)  # type: ignore[arg-type]
@@ -58,9 +71,15 @@ class ContextBar(Static):
     def on_click(self, event: events.Click) -> None:
         x = event.x - self.gutter.left
         for start, end, zone in self.zones:
-            if start <= x < end and zone == DB_ZONE and self.info.connected:
+            if not start <= x < end:
+                continue
+            if zone == DB_ZONE and self.info.connected:
                 event.stop()
                 self.post_message(self.PickDatabase())
+                return
+            if zone == RUN_ZONE:
+                event.stop()
+                self.post_message(self.RunPressed(self.info.running))
                 return
 
 
@@ -70,6 +89,16 @@ def render_bar(info: BarInfo) -> tuple[Text, list[tuple[int, int, str]]]:
     if not info.connection:
         text.append("sin conexión", style=info.muted)
         return text, zones
+    # primero: no lo recorta un editor angosto; los dos rótulos miden igual y nada se mueve
+    icon, word, color = (
+        (info.stop_icon, "Detener ", info.stop_color)
+        if info.running
+        else (info.run_icon, "Ejecutar", info.run_color)
+    )
+    label = f" {icon} {word} "
+    text.append(label, style=Style.parse(f"bold {color}".strip()))
+    zones.append((0, len(text.plain), RUN_ZONE))
+    text.append("  ")
     text.append(info.connection, style="bold")
     text.append("  ")
     badge = (

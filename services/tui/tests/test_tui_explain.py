@@ -68,7 +68,7 @@ def test_explain_envia_el_texto_exacto_por_el_mismo_flujo(tmp_path):
             assert [c.script for c in s.plan_calls] == ["EXPLAIN select * from users"]
             assert s.plan_calls[0].scope is Scope.ALL
             assert len(s.run_calls) == 1
-            assert app.results.source == ("loc", "EXPLAIN select * from users")
+            assert app.results.source == ("loc", "EXPLAIN select * from users", None)
             assert app.results.rows
 
     run(go())

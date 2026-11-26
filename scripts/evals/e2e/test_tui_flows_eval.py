@@ -24,6 +24,8 @@ from tdb_config import save_policies  # noqa: E402
 from tdb_contracts import Policy, SecretRef  # noqa: E402
 from tdb_secrets import SecretStore  # noqa: E402
 from tdb_tui.clipboard import Clipboard  # noqa: E402
+from tdb_tui.context_bar import ContextBar  # noqa: E402
+from tdb_tui.data_panel import DataPanel  # noqa: E402
 from tdb_tui.edit_model import MSG_READ_ONLY  # noqa: E402
 from tdb_tui.grid_edit import CellEditor  # noqa: E402
 from tdb_tui.marks import MarkState  # noqa: E402
@@ -52,8 +54,8 @@ pytestmark = pytest.mark.eval
 
 PREFIX = "uif_"
 GRID, WARNS, VIM, FOUND, OTHER = "uif_grid", "uiw", "uif_vim", "uif_zeta_pedidos", "uif_alfa"
-COPY = "uif_copy"
-TABLES = (GRID, WARNS, VIM, FOUND, OTHER, COPY)
+COPY, FILT = "uif_copy", "uif_filt"
+TABLES = (GRID, WARNS, VIM, FOUND, OTHER, COPY, FILT)
 SEED = [(1, "uno"), (2, "dos"), (3, "tres")]
 
 
@@ -350,9 +352,89 @@ async def scenario_copy(ctx) -> Card:
                 t.app.sessions[cid].state.value == "ready" and tab.edits.count == 1,
             )
             tab.edits.clear()
+            await filter_and_null(ctx, t, card, cid, schema)
             card.merge_audit(t.audit())
             await t.quit()
     return card
+
+
+# Literales que cambiarían de sentido si dependieran de la configuración del servidor.
+HOSTILE_SETTINGS = {
+    "mysql": "SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES,ANSI_QUOTES'",
+    "postgresql": "SET standard_conforming_strings = off",
+}
+
+
+async def filter_and_null(ctx, t, card: Card, cid: str, schema: str) -> None:
+    """«Filtrar por selección» contra el servidor y NULL sobre varias celdas, enviado."""
+    await t.set_script(HOSTILE_SETTINGS[ctx.engine])
+    await t.run_key("f5")
+    t.app.open_table(cid, schema, FILT, False)
+    panel = t.app.data_panel
+
+    def loaded() -> bool:
+        tab = panel.current
+        return tab is not None and tab.table == FILT and tab.loaded and not tab.loading
+
+    await t.until(loaded, 30, "filas de la tabla a filtrar")
+    tab = panel.current
+
+    def ids() -> list:
+        return sorted(r[0] for r in tab.rows)
+
+    async def select(row: int, column: int, *keys: str) -> None:
+        panel.grid.focus()
+        panel.move_cursor_to(row, column)
+        await t.sleep(0.05)
+        if keys:
+            await t.press(*keys)
+
+    async def filtered(row: int, column: int, *keys: str) -> list:
+        await select(row, column, *keys)
+        t.app.filter_by_selection()
+        await soft_until(t, lambda: bool(tab.where) and loaded(), 20)
+        found = ids()
+        panel.query_one("#d-where", Input).value = ""
+        t.app.on_data_panel_request(DataPanel.Request("apply_filters"))
+        await soft_until(t, lambda: not tab.where and loaded() and len(tab.rows) == 4, 20)
+        return found
+
+    card.ok("rows_in_key_order", [r[0] for r in tab.rows] == [1, 2, 3, 4])
+    card.ok("filter_hostile_text", await filtered(0, 1, "shift+down") == [1, 2])
+    card.ok("filter_by_date", await filtered(0, 2) == [1, 3])
+    card.ok("filter_with_null", await filtered(1, 1, "shift+down") == [2, 3])
+    card.ok("filter_by_float", await filtered(0, 3) == [1, 2])
+    card.ok("filter_by_json", await filtered(0, 4) == [1, 3])
+
+    await select(0, 1, "shift+down")
+    t.app.edit_request("set_null")
+    card.num("pending_null_rows", tab.edits.count, "==", 2)
+    await send_changes(t, panel)
+    await press(t, "#send")
+    want = [(1, None), (2, None), (3, None), (4, "z")]
+    sql = f"SELECT id, name FROM {FILT} ORDER BY id"
+
+    async def stored() -> bool:
+        await off(ctx.v.reopen)
+        return await off(ctx.v.rows, sql) == want
+
+    await soft_until(t, lambda: tab.edits.empty and loaded(), 20)
+    card.ok("server_has_the_nulls", await stored())
+
+
+def seed_filter(ctx) -> None:
+    backslash = "a\\\\b" if ctx.engine == "mysql" else "a\\b"
+    ratio, doc = ("FLOAT", "JSON") if ctx.engine == "mysql" else ("REAL", "JSONB")
+    ctx.v.exec(
+        f"CREATE TABLE {FILT} (id INT NOT NULL PRIMARY KEY, name VARCHAR(40), day DATE, "
+        f"ratio {ratio}, doc {doc})"
+    )
+    ctx.v.exec(
+        f"INSERT INTO {FILT} (id, name, day, ratio, doc) VALUES "
+        f"""(1, '{backslash}', '2024-01-02', 1.1, '{{"a": 1}}'), """
+        """(2, 'o''hara; -- x', '2024-03-04', 1.1, '"txt"'), """
+        """(3, NULL, '2024-01-02', 2.5, '{"a": 1}'), (4, 'z', NULL, NULL, NULL)"""
+    )
 
 
 @pytest.mark.parametrize("engine", ["mysql", "postgresql"])
@@ -362,7 +444,85 @@ def test_tui_flows_grid_copy(engine, ctx, record):
     ctx.v.exec(
         f"""INSERT INTO {COPY} (id, name) VALUES (1, 'uno,1'), (2, 'dice "dos"'), (3, NULL)"""
     )
+    seed_filter(ctx)
     record_card(record, f"tui_flows_grid_copy_{engine}", run(scenario_copy(ctx)))
+
+
+# ------------------------------------------------------------------ base por consola y Detener
+
+
+async def scenario_console_db(ctx) -> Card:
+    card = Card()
+    cid = conn_id(ctx.engine, "local")
+    own, other = ctx.sql.database, "information_schema"
+    ask = "SELECT DATABASE() AS d"
+    async with open_tui(ctx) as t:
+        await t.open_connection(cid)
+        await t.set_script(ask, typed=False)
+        await t.app.action_new_tab(ask, cid)
+        await t.press("f4")
+        await t.until(lambda: t.screen_name() == "ContextMenu", 20, "bases")
+        await menu_choose(t, other)
+        await soft_until(t, lambda: t.app.sessions[cid].database == other, 20)
+
+        def bar() -> str:
+            return t.app.query_one(ContextBar).plain
+
+        async def run_in(tab: str, key: str = "f5") -> list:
+            t.app.editors.active = tab
+            await t.sleep(0.2)
+            t.editor.focus()
+            since = await t.run_key(key)
+            await t.result_loaded(since)
+            return list(t.panel.rows)
+
+        card.ok("first_console_runs_in_its_database", await run_in("tab-1") == [(own,)])
+        card.ok("second_console_runs_in_its_database", await run_in("tab-2") == [(other,)])
+        card.ok("first_console_goes_back", await run_in("tab-1") == [(own,)])
+
+        await t.set_script(f"USE {other};\n{ask}", typed=False)
+        card.ok("use_in_script_runs_there", await run_in("tab-1", "f6") == [(other,)])
+        card.ok(
+            "use_moves_the_console",
+            await soft_until(t, lambda: t.editor.database == other and other in bar(), 10),
+        )
+        t.editor.move_cursor((1, 0))
+        card.ok("next_run_stays_in_it", await run_in("tab-1") == [(other,)])
+
+        await t.set_script("SELECT SLEEP(30)", typed=False)
+        await off(ctx.v.mark_sleep_baseline)
+
+        async def click_run() -> None:
+            zones = t.app.query_one(ContextBar).zones
+            start = next(z[0] for z in zones if z[2] == "run")
+            await t.pilot.click(ContextBar, offset=(start + 2, 0))
+
+        since = t.mark()
+        await click_run()
+        await t.until(lambda: t.app.run_state and t.app.run_state.handle, 20, "ejecución")
+        card.ok("bar_offers_stop", await soft_until(t, lambda: "Detener" in bar(), 10))
+        for _ in range(60):
+            if await off(ctx.v.sleeping):
+                break
+            await t.sleep(0.25)
+        card.ok("server_was_sleeping", await off(ctx.v.sleeping) >= 1)
+        await click_run()
+        await t.notice("Ejecución cancelada", since, 20)
+        card.ok("bar_offers_run_again", await soft_until(t, lambda: "Ejecutar" in bar(), 10))
+        for _ in range(40):
+            if not await off(ctx.v.sleeping):
+                break
+            await t.sleep(0.25)
+        card.num("server_sleep_after_stop", await off(ctx.v.sleeping), "==", 0)
+        card.merge_audit(t.audit())
+        await t.quit()
+    return card
+
+
+@pytest.mark.parametrize("engine", ["mysql"])
+@pytest.mark.timeout(180)
+def test_tui_flows_console_db(engine, ctx, record):
+    record_card(record, f"tui_flows_console_db_{engine}", run(scenario_console_db(ctx)))
 
 
 # ------------------------------------------------------------------ b. gestor de conexiones

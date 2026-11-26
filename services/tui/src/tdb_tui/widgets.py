@@ -20,7 +20,7 @@ from textual.message import Message
 from textual.strip import Strip
 from textual.widgets import Button, DataTable, RichLog, Static, TabbedContent, TabPane, TextArea
 
-from tdb_tui.grid_select import SelectableTable, size_text
+from tdb_tui.grid_select import SelectableTable
 from tdb_tui.keymap import SELECT_ACTIONS, TABLE_ACTIONS, make_bindings
 from tdb_tui.marks import LOOK, Mark, MarkBoard, MarkState, Target
 from tdb_tui.model import NULL_CELL, cell_text, display, editor_language, sort_key
@@ -51,6 +51,7 @@ class SqlEditor(TextArea):
         )
         patch_sql_highlight(self)
         self.conn_id = conn_id
+        self.database: str | None = None  # base de la consola (ver `console_db.py`)
         self.marks = MarkBoard(text=text)
         self.target: Target | None = None
         self._line_count: int | None = None
@@ -454,7 +455,7 @@ class ResultsPanel(Vertical):
         self.sort_desc = False
         self.order: list[int] = []
         self.message_lines: list[str] = []
-        self.source: tuple[str, str] | None = None
+        self.source: tuple[str, str, str | None] | None = None  # conexión, SQL, base
         self._written = 0
         self.busy = False
         self.vim_keys = GridKeys()
@@ -571,8 +572,8 @@ class ResultsPanel(Vertical):
         if self.busy:
             return
         text = self.info_text()
-        if rect := self.table.selection_rect():
-            text = f"selección: {size_text(rect)} | {text}"
+        if self.table.selection_rects() and self.table.summary:
+            text = f"{self.table.summary} | {text}"
         self.query_one("#res-info", Static).update(text)
 
     def set_busy(self, text: Text | None) -> None:

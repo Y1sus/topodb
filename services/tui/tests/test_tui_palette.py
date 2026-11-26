@@ -46,6 +46,8 @@ REQUIRED = {
     "Ambientes y políticas",
     "Importar de DataGrip",
     "Alternar editor vim/normal",
+    "Mover pestaña a la izquierda",
+    "Mover pestaña a la derecha",
 }
 
 

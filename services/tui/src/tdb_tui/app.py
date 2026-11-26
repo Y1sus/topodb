@@ -54,7 +54,7 @@ from textual.screen import Screen
 from textual.timer import Timer
 from textual.widgets import Static, TabbedContent, TabPane, Tree
 from textual.widgets._tabbed_content import ContentTab
-from textual.widgets._tabs import Underline
+from textual.widgets._tabs import Tabs, Underline
 from textual.widgets._toast import ToastRack
 
 from tdb_tui import notifications as notes
@@ -62,6 +62,7 @@ from tdb_tui import toasts
 from tdb_tui.autocomplete import CompletionController, CompletionPopup
 from tdb_tui.clipboard import Clipboard
 from tdb_tui.conn_ops import ConnOps
+from tdb_tui.console_db import ConsoleDatabase, use_if_needed
 from tdb_tui.context_bar import BarInfo, ContextBar
 from tdb_tui.data_model import DEFAULT_PAGE_SIZE
 from tdb_tui.data_panel import DataPanel
@@ -84,6 +85,7 @@ from tdb_tui.keymap import (
     DATA_ACTIONS,
     EDIT_ACTIONS,
     KEYMAP,
+    SELECT_ACTIONS,
     TABLE_ACTIONS,
     Loader,
     make_bindings,
@@ -168,7 +170,9 @@ from tdb_tui.widgets import (
 
 PAGE_SIZE = 200
 TICK = 0.1
-GLOBAL_ACTIONS = tuple(a for a in KEYMAP if a not in TABLE_ACTIONS + DATA_ACTIONS + EDIT_ACTIONS)
+GLOBAL_ACTIONS = tuple(
+    a for a in KEYMAP if a not in TABLE_ACTIONS + DATA_ACTIONS + EDIT_ACTIONS + SELECT_ACTIONS
+)
 FAIL_LABEL = {
     OnFailure.STOP: "parar",
     OnFailure.CONTINUE: "continuar",
@@ -243,6 +247,7 @@ def default_loader(directory: Path) -> tuple[Config, dict[str, Policy]]:
 
 class TdbApp(
     ConnOps,
+    ConsoleDatabase,
     ExecFeedback,
     GridCopy,
     TableActions,
@@ -327,7 +332,7 @@ class TdbApp(
         self._lost_prompt: set[str] = set()
         self._futures: set[asyncio.Future] = set()
         self._quitting = False
-        self.current_db: dict[str, str] = {}
+        self.current_db: dict[str, str | None] = {}  # None: la sesión no pudo saberla
         self.data_page_size = DEFAULT_PAGE_SIZE
         self.state_dir = state_dir if state_dir is not None else default_state_dir()
         self.pane_layout = PaneLayout(self, self.state_dir / LAYOUT_FILE)
@@ -357,7 +362,14 @@ class TdbApp(
         una línea recortada; el texto completo queda en el centro de notificaciones.
         """
         conn = self.connection(self.current_conn)
-        note = Notice(message, severity, title, conn=conn.name if conn else "", read=routine)
+        note = Notice(
+            message,
+            severity,
+            title,
+            conn=conn.name if conn else "",
+            read=routine,
+            private=self.touches_production(conn),
+        )
         notes.record(self.notifications_log, note)
         if threading.get_ident() == getattr(self, "_thread_id", None):
             self.refresh_bar()
@@ -862,6 +874,7 @@ class TdbApp(
         self.refresh_status()
         self.apply_env_style()
         self.notify(f"Conectado a {conn.name}")
+        self.pin_consoles(conn.id)
         self.apply_saved_database(conn.id, session)
         self._load_databases(conn.id)
         self.focus_editor()
@@ -963,7 +976,7 @@ class TdbApp(
                 text.append(f" | {session.state.value}")
             if session.in_transaction:
                 text.append(" | TRANSACCIÓN ABIERTA", style="bold")
-        db = self.database_of(conn.id)
+        db = self.console_database(ed, conn.id)
         if db:
             text.append(f" | {db}")
         run = self.run_state
@@ -988,11 +1001,8 @@ class TdbApp(
         if conn is None:
             return None
         session = self.sessions.get(conn.id)
-        return (
-            (getattr(session, "database", None) if session is not None else None)
-            or self.current_db.get(conn.id)
-            or conn.database
-        )
+        live = getattr(session, "database", None) if session is not None else None
+        return live or self.current_db.get(conn.id, conn.database)
 
     def refresh_status(self) -> None:
         try:
@@ -1028,7 +1038,7 @@ class TdbApp(
         badge_bg, badge_fg = self.env_badge(env, policy)
         session = self.sessions.get(conn.id)
         with suppress(Exception):  # el árbol puede no estar montado aún
-            self.query_one(ConnectionTree).mark_in_use(conn.id, self.database_of(conn.id))
+            self.query_one(ConnectionTree).mark_in_use(conn.id, self.console_database(ed, conn.id))
         read_only = bool(policy is not None and policy.read_only) or bool(
             session is not None and session.read_only
         )
@@ -1039,9 +1049,14 @@ class TdbApp(
                 environment=conn.environment,
                 color=badge_bg,
                 text_color=badge_fg,
-                database=self.database_of(conn.id),
+                database=self.console_database(ed, conn.id),
                 connected=session is not None,
                 read_only=read_only,
+                running=self.stoppable(),
+                run_icon=self.icon("run"),
+                stop_icon=self.icon("block"),
+                run_color=self.rich_color("tdb-ok"),
+                stop_color=self.rich_color("tdb-bad"),
             )
         )
 
@@ -1078,6 +1093,7 @@ class TdbApp(
                 self.env_badge(env, policy) if conn else None,
                 bool(ed is not None and ed.modified),
                 spin,
+                pane.id in self.flashing,
             )
             if pane.id == tabs.active:
                 active_tone = self.env_tone(env, policy) if conn else None
@@ -1143,13 +1159,18 @@ class TdbApp(
 
     # ---------------------------------------------------------- pestañas
 
-    async def action_new_tab(self, text: str = "", conn_id: str | None = None) -> SqlEditor:
+    async def action_new_tab(
+        self, text: str = "", conn_id: str | None = None, database: str | None = None
+    ) -> SqlEditor:
+        previous = self.active_editor()
         self._tab_seq += 1
         n = self._tab_seq
         if conn_id is None:
             ed = self.active_editor()
             conn_id = (ed.conn_id if ed else None) or self.current_conn
         editor = SqlEditor(text, conn_id, id=f"ed-{n}")
+        if conn_id is not None:  # hereda la base de la consola desde la que se abre
+            editor.database = database or self.console_database(previous, conn_id)
         conn = self.connection(conn_id)
         editor.set_engine(conn.engine if conn else None)
         await self.editors.add_pane(TabPane(f"Consulta {n}", editor, id=f"tab-{n}"))
@@ -1201,6 +1222,44 @@ class TdbApp(
         if len(ids) > 1 and active in ids:
             self.editors.active = ids[(ids.index(active) + step) % len(ids)]
             self.focus_editor()
+
+    def action_move_tab_left(self) -> None:
+        self._move_tab(-1)
+
+    def action_move_tab_right(self) -> None:
+        self._move_tab(1)
+
+    def _move_tab(self, step: int) -> None:
+        """Cambia de sitio la pestaña activa: la de datos con el foco en su panel, si no la
+        consola. No desmonta nada: el editor conserva su texto, su deshacer y sus marcas."""
+        focused = self.focused
+        panel = self.data_panel
+        if focused is not None and panel in focused.ancestors_with_self and panel.tabs:
+            moved = panel.move_tab(step)
+        else:
+            moved = self._move_console(step)
+        if not moved:
+            self.notify("La pestaña ya está en ese extremo", timeout=2)
+
+    def _move_console(self, step: int) -> bool:
+        panes = [p for p in self.editors.query(TabPane) if p.id and p.id.startswith("tab-")]
+        ids = [p.id for p in panes]
+        if self.editors.active not in ids:
+            return False
+        here = ids.index(self.editors.active)
+        there = here + step
+        if not 0 <= there < len(panes):
+            return False
+        pane, other = panes[here], panes[there]
+        tab = self.editors.get_tab(pane.id or "")
+        neighbour = self.editors.get_tab(other.id or "")
+        side = {"before": neighbour} if step < 0 else {"after": neighbour}
+        tab.parent.move_child(tab, **side)  # type: ignore[union-attr]
+        pane_side = {"before": other} if step < 0 else {"after": other}
+        pane.parent.move_child(pane, **pane_side)  # type: ignore[union-attr]
+        bar = self.editors.query_one(Tabs)
+        self.call_after_refresh(bar._highlight_active, animate=False)  # el subrayado la sigue
+        return True
 
     def action_toggle_sidebar(self) -> None:
         """Oculta o muestra el árbol. Al ocultarlo, el foco que estaba en él pasa al editor; al
@@ -1271,6 +1330,8 @@ class TdbApp(
                 "Hay una exportación en curso: espera o cancélala (esc)", severity="warning"
             )
             return
+        if self.pg_database_conflict(ed, session):
+            return
         if request is None:
             request = self._request(ed, all_)
         self._launch(ed.conn_id, session, request=request, owner=ed)
@@ -1306,6 +1367,7 @@ class TdbApp(
         engine = session.connection.engine
 
         cat = self.completion.catalog_for(conn_id) if self.completion is not None else None
+        database = self.database_to_apply(owner) if owner is not None and sink is None else None
         read_only_flow = sink is not None and sink.kind in ("data", "count")
 
         def confirm(plan: Any, gate: Gate) -> str | None:
@@ -1329,6 +1391,7 @@ class TdbApp(
                 if cat is not None:
                     cat.wait_idle(3.0)
                 self.loads.wait_idle(conn_id, 3.0)
+                use_if_needed(session, database)
                 req = build() if build is not None else request
                 if sink is not None:
                     hook = launch
@@ -1459,9 +1522,18 @@ class TdbApp(
             self._on_run_finished(run, ev)
 
     def _on_database(self, conn_id: str, ev: DatabaseChanged) -> None:
-        if ev.database:
-            self.current_db[conn_id] = ev.database
-        self.clear_marks(conn_id)
+        self.current_db[conn_id] = ev.database or None
+        run = self.run_state
+        if run is not None and run.conn_id == conn_id:
+            # el cambio previo de la consola o un `USE` de su script: la base es la de esa consola
+            if run.owner is not None and run.sink is None:
+                run.owner.database = ev.database  # desconocida: no se le impone ninguna
+        else:
+            ed = self.active_editor()
+            moved = ed is not None and ed.database != ev.database  # igual: se repone la suya
+            if moved and ed is not None and ed.conn_id == conn_id and ed.marks.marks:
+                ed.marks.clear(terminal_only=True)
+                ed.refresh()
         if self.completion is not None:
             self.completion.invalidate(conn_id)
         self._reload_pg_tree(conn_id, ev.database)
@@ -1544,6 +1616,7 @@ class TdbApp(
             self._sink_finished(run, ev)
             return
         elapsed = sum(r.elapsed for r in ev.reports) if ev.reports else self.now() - run.started
+        self._flash_owner(run.owner)
         self.last_elapsed = elapsed
         self.last_rows = None
         done = len(ev.reports)
@@ -1570,9 +1643,21 @@ class TdbApp(
             )
             self._tab_results("msg-pane")
         elif cursor is not None:
-            self._show_cursor(cursor, run.cursor_stmt, (run.conn_id, run.cursor_sql))
+            self._show_cursor(
+                cursor,
+                run.cursor_stmt,
+                (run.conn_id, run.cursor_sql, self.database_of(run.conn_id)),
+            )
         else:
             self._tab_results("msg-pane")
+
+    def _flash_owner(self, owner: SqlEditor | None) -> None:
+        """Destello en la consola que ejecutó, si el usuario estaba en otra."""
+        if owner is None:
+            return
+        pane = next((n for n in owner.ancestors if isinstance(n, TabPane)), None)
+        if pane is not None and pane.id and pane.id != self.editors.active:
+            self.flash_tab(pane.id)
 
     def _sink_finished(self, run: RunState, ev: RunFinished) -> None:
         """Cierre de una ejecución lateral (datos de tabla, conteo, DDL): nunca toca el editor."""
@@ -1605,7 +1690,7 @@ class TdbApp(
             self.query_one("#res-tabs", TabbedContent).active = pane
 
     def _show_cursor(
-        self, cursor: Any, stmt: int = 0, source: tuple[str, str] | None = None
+        self, cursor: Any, stmt: int = 0, source: tuple[str, str, str | None] | None = None
     ) -> None:
         size = self.page_size
 
@@ -1819,6 +1904,30 @@ class TdbApp(
     def action_switch_db(self) -> None:
         self.action_pick_database()
 
+    def stoppable(self) -> bool:
+        """Hay algo que `esc` puede detener: una ejecución, una exportación o un envío."""
+        return (
+            self.run_state is not None
+            or self.export_state is not None
+            or self.applying_tab() is not None
+        )
+
+    def sync_run_button(self) -> None:
+        """Pone la barra en «Detener» o «Ejecutar» cuando cambia lo que hay en curso."""
+        with suppress(Exception):
+            bar = self.query_one(ContextBar)
+            if bar.info.connection and bar.info.running != self.stoppable():
+                self.refresh_context_bar()
+
+    def on_context_bar_run_pressed(self, msg: ContextBar.RunPressed) -> None:
+        if not msg.stop:
+            self.action_execute()
+        elif self.stoppable():
+            self.action_cancel_run()
+        else:
+            self.notify("Ya no hay nada en curso", timeout=2)
+            self.refresh_context_bar()
+
     def on_context_bar_pick_database(self, msg: ContextBar.PickDatabase) -> None:
         self.action_pick_database()
 
@@ -1837,7 +1946,7 @@ class TdbApp(
             if not dbs:
                 self.notify("La sesión no reporta bases de datos", severity="warning")
                 return
-            current = self.database_of(conn_id)
+            current = self.console_database(self.active_editor(), conn_id)
             items = [MenuItem(name, ("● " if name == current else "  ") + name) for name in dbs]
             self.push_screen(ContextMenu(items, *anchor, dropdown=True, current=current), pick)
 
@@ -1846,11 +1955,16 @@ class TdbApp(
                 self.notify("Cambio de base cancelado", severity="warning")
                 return
             if name == self.database_of(conn_id):
-                self.notify(f"{name} ya es la base activa")
+                if name == self.console_database(self.active_editor(), conn_id):
+                    self.notify(f"{name} ya es la base activa")
+                else:  # la sesión ya está ahí: solo cambia la de esta consola
+                    self.set_console_database(conn_id, name)
+                    self.notify(f"Base activa: {name}")
                 return
 
             def ok(_: Any) -> None:
                 self.current_db[conn_id] = name
+                self.set_console_database(conn_id, name)
                 if self.completion is not None:
                     self.completion.invalidate(conn_id)
                 self.refresh_status()
@@ -2001,7 +2115,7 @@ class TdbApp(
         if source is None or not self.results.columns:
             self.notify("No hay un resultado de consulta que exportar", severity="warning")
             return
-        conn_id, sql = source
+        conn_id, sql, database = source
         conn = self.connection(conn_id)
         if conn is None or conn_id not in self.sessions:
             self.notify("La sesión que produjo el resultado ya no está abierta", severity="warning")
@@ -2011,7 +2125,7 @@ class TdbApp(
         stem = f"{slug(conn.id)}-{stamp()}"
         self.push_screen(
             ExportAllModal(self.export_dir, stem, sql),
-            lambda choice: self._export_all_chosen(choice, conn_id, sql),
+            lambda choice: self._export_all_chosen(choice, conn_id, sql, database),
         )
 
     def _busy_warning(self) -> bool:
@@ -2023,7 +2137,9 @@ class TdbApp(
             return False
         return True
 
-    def _export_all_chosen(self, choice: ExportChoice | None, conn_id: str, sql: str) -> None:
+    def _export_all_chosen(
+        self, choice: ExportChoice | None, conn_id: str, sql: str, database: str | None = None
+    ) -> None:
         if choice is None:
             self.notify("Exportación cancelada", severity="warning")
             return
@@ -2032,6 +2148,15 @@ class TdbApp(
             self.notify("La sesión que produjo el resultado ya no está abierta", severity="warning")
             return
         if self._busy_warning():
+            return
+        current = self.database_of(conn_id)
+        pg = session.connection.engine is Engine.POSTGRESQL
+        if pg and database and current and database != current:
+            self.notify(
+                f"El resultado salió de la base «{database}»: cambia a ella con f4 para exportar",
+                severity="warning",
+                timeout=10,
+            )
             return
         self.export_state = ExportState(conn_id, choice.path, choice.fmt, started=self.now())
         self.refresh_status()
@@ -2051,6 +2176,7 @@ class TdbApp(
 
         def job() -> FlowResult:
             try:
+                use_if_needed(session, database)
                 return run_flow(session, Request(sql, Scope.ALL), confirm, launch)
             except Exception as exc:  # noqa: BLE001
                 return FlowResult(Outcome.FAILED, error=describe_error(exc))
@@ -2470,6 +2596,7 @@ class TdbApp(
                 has_rows=bool(res.rows),
                 has_more=res.has_more,
                 copy_label=LABELS[self.theme_state.copy.format],
+                numeric=self.selection_stats(res.table) is not None,
             )
         session = self.sessions.get(data.conn_id) if data is not None else None
         can_truncate, can_drop = self.can_quote(session, data) if data is not None else (True, True)
@@ -2601,12 +2728,19 @@ class TdbApp(
         elif choice == "select100":
             if conn is None:
                 return
-            await self.action_new_tab(select_100(conn, data.name, data.database), data.conn_id)
+            await self.action_new_tab(
+                select_100(conn, data.name, data.database),
+                data.conn_id,
+                None if conn.engine is Engine.POSTGRESQL else data.database,
+            )
             self.notify(f"Editor creado para {data.name}")
         elif choice == "new_console":
             if conn is None:
                 return
-            await self.action_new_tab("", data.conn_id)
+            pg = conn.engine is Engine.POSTGRESQL
+            await self.action_new_tab(
+                "", data.conn_id, data.database if data.kind == "db" and not pg else None
+            )
             self.notify(f"Consola nueva en {conn.name}")
         elif choice == "disconnect":
             self.disconnect(data.conn_id)
@@ -2767,6 +2901,16 @@ class TdbApp(
             ("Ejecutar", "Selección o sentencia bajo el cursor", self.action_execute),
             ("Ejecutar todo", "Todo el script", self.action_execute_all),
             ("Cancelar ejecución", "Cancela la ejecución en curso", self.action_cancel_run),
+            (
+                "Mover pestaña a la izquierda",
+                "Consola o pestaña de datos",
+                self.action_move_tab_left,
+            ),
+            (
+                "Mover pestaña a la derecha",
+                "Consola o pestaña de datos",
+                self.action_move_tab_right,
+            ),
             (
                 "Al fallar: parar",
                 "Detiene el script en el primer error",

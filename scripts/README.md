@@ -180,7 +180,8 @@ Aislamiento: `TDB_DATA_DIR` y `XDG_*` temporales, llavero trampa, tablas `fb_*` 
 
 `e2e/test_tui_flows_eval.py` (puerta sin Docker: `pipeline/test_tui_flows_harness.py`): un caso corto por funcionalidad con la tui real (Pilot), sesión y driver reales, y el efecto verificado en el servidor. MySQL salvo las advertencias, que corren además en PostgreSQL. `scripts/evals/run_evals.sh --all --only e2e -- -k tui_flows` (~1 min). El humo incluye `grid_edit`, `restore` y `warnings`; `--changed` mapea `services/vimedit` a `test_tui_flows_vim`.
 
-- `grid_copy` (MySQL y PostgreSQL, con un tmux aislado): seleccionar, comprobar el CSV exacto en el búfer de tmux, copiar como `INSERT`, ejecutar esas sentencias y comparar las filas; y desconectar con pendientes pregunta.
+- `grid_copy` (MySQL y PostgreSQL, con un tmux aislado): seleccionar, comprobar el CSV exacto en el búfer de tmux, copiar como `INSERT`, ejecutar esas sentencias y comparar las filas; desconectar con pendientes pregunta; «Filtrar por selección» con comillas, barra invertida, fecha y NULL, con el servidor configurado para interpretar las cadenas de otra forma (`NO_BACKSLASH_ESCAPES`, `standard_conforming_strings=off`); y NULL sobre varias celdas, enviado y leído del servidor.
+- `console_db` (MySQL): dos consolas en bases distintas ejecutan cada una en la suya, un `USE` dentro de un script mueve su consola y «Detener» cancela en el servidor.
 - `grid_edit`: editar una celda, vista previa y Enviar (el servidor no cambia antes de enviar y sí después); con una fila borrada por otro cliente el envío hace rollback completo y los pendientes siguen; un ambiente con política `read_only` deja la cuadrícula sin edición.
 - `conn_manager`: crear la conexión en la tui contra `mysql-tls` (usuario y contraseña aleatorios creados como root), «Probar» muestra la versión del servidor y el TLS sin guardar nada, conectar, el servidor confirma el cifrado, editar el host reconecta (la sesión vieja desaparece de `processlist`) y eliminar la quita del TOML, del árbol, del llavero y del servidor. La contraseña se busca en todos los archivos escritos (TOML, `.bak`, `session.toml`, historial SQLite, HOME temporal), logs, avisos y pantalla.
 - `restore`: salir con `ctrl+q` y reabrir; la consola vuelve desconectada, nada conecta solo y «Cargar datos» conecta y trae las filas actuales del servidor.
@@ -196,7 +197,7 @@ TLS con el driver corregido se cubre en `test_tls_auth_eval.py` (no se duplica).
 
 
 ## Modos de `run_evals.sh`
-- `--smoke` (por defecto, ~2,5 min, 81 pruebas): un caso representativo por área y motor (driver, session, túnel ssh, fase 5, metadatos, oráculos léxicos, Mongo, TLS y la tui real).
+- `--smoke` (por defecto, ~2,5 min, 82 pruebas): un caso representativo por área y motor (driver, session, túnel ssh, fase 5, metadatos, oráculos léxicos, Mongo, TLS y la tui real).
 - `--changed`: solo los evals de los servicios con cambios en git (staged, sin stage y nuevos); si no hay nada relevante no corre Docker.
 - `--all`: todos los evals con 500 sentencias por script (cierre de fase, 10 a 17 min). `--full`: todo con 5000 sentencias (nocturno).
 - `--only` y `-- -k` siguen funcionando y se combinan con el modo.

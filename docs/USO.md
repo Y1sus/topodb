@@ -143,7 +143,7 @@ Solo busca en lo ya cargado.
 | Base | Abrir, Hacer activa, Nueva consola, Recargar, Copiar nombre. |
 | Tabla o vista | Abrir datos, `SELECT * ... LIMIT 100` en nueva consola, Contar filas, Ver DDL, Copiar (nombre, calificado, SELECT), Exportar datos…, Recargar, Propiedades, y bajo «Peligroso»: Vaciar (TRUNCATE) y Eliminar (DROP). |
 | Editor | Cortar, Copiar, Pegar, Seleccionar todo, Ejecutar, Ejecutar todo, Explain, Explain Analyze, Historial, Exportar. |
-| Resultados | Copiar celda, fila, columna, Copiar (formato por defecto), Copiar como, Cambiar formato de copia…, Ordenar, Siguiente página, Exportar. |
+| Resultados | Copiar celda, fila, columna, Copiar (formato por defecto), Copiar como, Copiar suma, Cambiar formato de copia…, Ordenar, Siguiente página, Exportar. |
 
 Vaciar y Eliminar piden primero un modal propio (botón rojo, foco en Cancelar) y luego pasan por el guardia, que puede pedir otra confirmación o bloquear.
 
@@ -202,10 +202,17 @@ Vale en los resultados del editor y en la cuadrícula de una tabla. La primera c
 | Clic en el número de fila (`shift` para extender) | Filas completas. |
 | `alt`+clic en un encabezado (`shift` para extender) | Columnas completas (el clic simple sigue ordenando). |
 | `ctrl+a` | Todo lo cargado. |
+| `ctrl`+clic en una celda o en un número de fila | Suma ese bloque a la selección (no contiguos, hasta 50); sobre uno ya seleccionado, lo quita. |
 | Modo vim: `v` o `ctrl+v` bloque, `V` filas; `h j k l` extienden, `y` copia | Igual que arriba. |
 | `esc`, un clic o moverse sin `shift` | Quita la selección. |
 
-La barra dice «selección: 7 filas × 6 columnas». `ctrl+c` copia la selección (o la celda, sin encabezado, si no hay selección) con el **formato por defecto**; `c` y `C` siguen copiando la celda y la fila como texto.
+La barra dice «selección: 7 filas × 6 columnas» (o «3 bloques · 12 celdas») y, si hay números, suma, promedio, mínimo y máximo. Enteros y decimales suman sin perder precisión; NULL, booleanos y texto no cuentan. Clic derecho > «Copiar suma» copia el número completo.
+
+Con varios bloques solo se copia si forman una tabla: mismas columnas (se apilan sus filas) o mismas filas (se juntan sus columnas).
+
+En la cuadrícula de una tabla editable, clic derecho > «Poner NULL en la selección» y «Borrar filas seleccionadas» dejan los cambios pendientes: nada llega al servidor hasta `Submit`. Las columnas que no admiten NULL, las celdas de solo lectura y las filas borradas se saltan y se avisa cuántas y por qué; borrar marca (no alterna) y descarta las filas nuevas sin enviar. Un envío admite 5000 filas con cambios.
+
+«Filtrar por selección» toma celdas de **una** columna, pide a la sesión la condición (valores del servidor, sin repetir; NULL como `IS NULL`; en MongoDB `$in`), la combina con el `WHERE` que hubiera y recarga la tabla. En `FLOAT` de MySQL y MariaDB compara el número que se ve; también filtra `JSON` y `BIT` (MySQL, MariaDB) y `json`, `jsonb` y `bytea` (PostgreSQL). Cuando no puede comparar fielmente lo dice y no filtra: intervalos y arreglos de PostgreSQL, columnas `BINARY`, `VARBINARY` y `BLOB`, textos con forma `0x…` y documentos anidados de MongoDB. `ctrl+c` copia la selección (o la celda, sin encabezado, si no hay selección) con el **formato por defecto**; `c` y `C` siguen copiando la celda y la fila como texto.
 
 El formato se elige con el botón `CSV ▾` de cada cuadrícula o con clic derecho > «Cambiar formato de copia…», y se guarda en `theme.toml`:
 
@@ -231,6 +238,7 @@ Clic derecho > «Copiar como» copia con otro formato sin cambiar el predetermin
 | `f5`, `ctrl+e`, `ctrl+enter`, `super+enter` (cmd+enter) | Ejecuta la selección o la sentencia bajo el cursor. |
 | `f6` | Ejecuta todo el script. |
 | `esc` | Cancela la ejecución en curso (cancela en el servidor). |
+| Clic en `▶ Ejecutar` / `■ Detener` (barra sobre el editor) | Lo mismo que `f5` y que `esc`; el rótulo dice cuál toca. |
 | `f8` | Trae la página siguiente de resultados. |
 | `ctrl+space` o `ctrl+@` | Autocompletar (también automático tras `.` o 2 caracteres). |
 | `ctrl+r`, `alt+shift+r` | Reconectar. En [modo vim](#modo-vim), con el foco en el editor, `ctrl+r` es rehacer. |
@@ -239,6 +247,14 @@ Clic derecho > «Copiar como» copia con otro formato sin cambiar el predetermin
 `f5` y `ctrl+e` llegan en cualquier terminal. `ctrl+enter` y `cmd+enter` dependen de la terminal: en kitty hace falta un `map` (ver [docs/terminal.md](terminal.md)).
 
 **Qué sentencia corre.** Con texto seleccionado, todas las sentencias de la selección. Sin selección, la sentencia que contiene el cursor; si el cursor está entre sentencias o tras el último `;`, la anterior más cercana. Con sesión abierta, la barra de estado dice «Ejecutará: línea N» o «líneas N-M». El fondo sutil sobre esas líneas está apagado de fábrica: paleta > «Resaltar la sentencia a ejecutar» (vale hasta salir).
+
+**Base de cada consola.** Cada consola recuerda su base; la barra sobre el editor muestra la de la consola activa. Una consola nueva hereda la de la consola desde la que se abre (o la del nodo del árbol). Cambiarla (`f4`, clic en la base o «Hacer activa») afecta a la consola activa.
+
+- **MySQL, MariaDB y MongoDB:** antes de ejecutar, topodb cambia la sesión a la base de esa consola si está en otra. Si no puede (sin permiso, transacción abierta), no ejecuta nada. Un `USE` dentro de un script cambia la base de esa consola. Si tras un `USE` no se puede saber en qué base quedó la sesión, la barra no muestra ninguna, topodb lo avisa y esa consola ejecuta donde esté la sesión hasta que elijas una.
+- **PostgreSQL:** cambiar de base reconecta y cierra las pestañas de datos, así que no se hace solo: si la conexión está en otra base que la consola, topodb avisa y no ejecuta hasta que la cambies con `f4`.
+- El autocompletado sugiere según la base en la que está la sesión, que coincide con la de la consola después de ejecutar o de cambiarla.
+
+Si una ejecución termina mientras miras otra pestaña (de consola o de datos), su pestaña destella un instante.
 
 **Marcas en el margen del editor**, una por sentencia, con el tiempo atenuado al final de la línea (`415 ms`, `3 s`, `1:07`):
 
@@ -360,6 +376,7 @@ Los CSV protegen contra inyección de fórmulas (las celdas que empiezan con `=`
 |---|---|
 | `ctrl+n` / `ctrl+w` | Nueva consola / cerrar pestaña |
 | `ctrl+pageup` / `ctrl+pagedown` | Pestaña anterior / siguiente (circular; en editores, o en las de datos con el foco en el panel) |
+| `ctrl+shift+pageup` / `ctrl+shift+pagedown` (o paleta > «Mover pestaña…») | Mover la pestaña a la izquierda o la derecha; la consola conserva texto, deshacer y marcas |
 
 Las pestañas de editor se llaman `Consulta N [conexión]`, van pintadas con el color del ambiente y llevan icono, `●` si el texto cambió y `×`. La activa lleva subrayado en el color del ambiente. Las de datos usan `▦` (tabla) o `◫` (vista) y `●` mientras hay filtros sin aplicar. En producción o con política `read_only`, la barra de estado y el borde del editor toman el color del ambiente y dicen «SOLO LECTURA».
 
@@ -370,12 +387,13 @@ Las pestañas de editor se llaman `Consulta N [conexión]`, van pintadas con el 
 Al reabrir, topodb recupera lo que dejaste:
 
 - **Árbol:** carpetas y nodos expandidos y el nodo seleccionado.
-- **Consolas:** texto, cursor, conexión, base, orden y pestaña activa. Las marcas de ejecución no.
+- **Consolas:** texto, cursor, conexión, base de cada una, orden, pestaña activa y las marcas de ejecución (sin los tiempos; solo de las sentencias cuyo texto sigue igual).
+- **Centro de notificaciones:** los avisos anteriores vuelven como leídos.
 - **Pestañas de datos:** tabla, base o esquema, `WHERE`, `ORDER BY`, página, tamaño, visibilidad del panel y los [cambios pendientes](#grid-editable).
 
-Nada se conecta solo. Al ejecutar desde una consola restaurada, topodb conecta y ejecuta lo pedido; una pestaña de datos queda en «Cargar datos» hasta que la abras (clic, `Enter` o `Recargar`). La base es una por conexión: si dos consolas de la misma guardaron bases distintas, gana la de la consola activa. Lo que apunte a conexiones borradas se omite con un aviso.
+Nada se conecta solo. Al ejecutar desde una consola restaurada, topodb conecta y ejecuta lo pedido; una pestaña de datos queda en «Cargar datos» hasta que la abras (clic, `Enter` o `Recargar`). Cada consola vuelve con su base (en PostgreSQL la conexión arranca en la de la consola activa). Lo que apunte a conexiones borradas se omite con un aviso.
 
-Se guarda en `session.toml` tras 2 s sin cambios, al salir y al cerrar la terminal. El texto de las consolas va en claro (0600); el de producción (política `read_only`, ambiente o política con «prod», o color rojo) no se guarda. En `theme.toml`, como claves sueltas antes de la primera tabla:
+Se guarda en `session.toml` tras 2 s sin cambios, al salir y al cerrar la terminal. El texto, las marcas (con sus mensajes del servidor) y los avisos van en claro (0600). De producción (política `read_only`, ambiente o política con «prod», o color rojo) no se guarda el texto, y nunca sus marcas ni los avisos surgidos con una conexión de producción abierta o activa. En `theme.toml`, como claves sueltas antes de la primera tabla:
 
 ```toml
 restore = false                  # no guarda ni restaura (no toca el archivo existente)
@@ -497,6 +515,7 @@ Reglas: nombres de tecla de Textual (`cmd` se escribe `super`); una tecla no pue
 | Cerrar pestaña (`close_tab`) | `ctrl+w` |
 | Pestaña anterior (`prev_tab`) | `ctrl+pageup` |
 | Pestaña siguiente (`next_tab`) | `ctrl+pagedown` |
+| Mover la pestaña a la izquierda / derecha (`move_tab_left`, `move_tab_right`) | `ctrl+shift+pageup` / `ctrl+shift+pagedown` |
 | Centro de notificaciones (`notifications`) | `f10` |
 | Editor: siguiente sentencia con ✗ o ⚠ (`next_mark`) | `alt+n` |
 | Editor: sentencia anterior con ✗ o ⚠ (`prev_mark`) | `alt+p` |

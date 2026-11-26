@@ -280,6 +280,8 @@ class FakeSession:
         self.statements_calls: list[PlanCall] = []
         self.run_calls: list[RunCall] = []
         self.calls: list[str] = []
+        self.filter_calls: list[tuple[str, list[Any], str]] = []
+        self.filter_types: list[str] = []
         self.cursors: list[FakeCursor] = []
         self.pg = connection.engine is Engine.POSTGRESQL
         if self.pg:
@@ -724,6 +726,17 @@ class FakeSession:
             ("id",) if has_id else (),
             (IndexSchema("PRIMARY", ("id",), True),) if has_id else (),
         )
+
+    def filter_condition(
+        self, column: str, values: Any, *, base: str = "", column_type: str = ""
+    ) -> str:
+        """Condición ilustrativa (la real, con citado y literales seguros, la arma la sesión)."""
+        self.calls.append("filter_condition")
+        self._maybe_fail("filter_condition")
+        self.filter_calls.append((column, list(values), base))
+        self.filter_types.append(column_type)
+        condition = f"{column} IN ({', '.join(repr(v) for v in values)})"
+        return f"({base}) AND {condition}" if base else condition
 
     def preview_edits(self, change_set: Any) -> tuple[str, ...]:
         """SQL ilustrativo, uno por cambio, en el mismo orden (el real lo arma la sesión)."""

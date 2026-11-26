@@ -15,7 +15,7 @@ from typing import Any
 
 from tdb_contracts import ColumnSchema, Engine, StatementKind, TableSchema
 from tdb_session.api import PlanRejected, Scope, Session
-from textual.widgets import Tree
+from textual.widgets import Input, Tree
 
 from tdb_tui.data_model import (
     TableTab,
@@ -28,6 +28,7 @@ from tdb_tui.export_screen import ExportAllModal
 from tdb_tui.files import slug, stamp
 from tdb_tui.flow import Request, describe_error
 from tdb_tui.grid_copy import LABELS
+from tdb_tui.grid_select import area, cells_of
 from tdb_tui.menu import ContextMenu, data_items
 from tdb_tui.model import columns_word, is_mongo, tables_word
 from tdb_tui.schema_tree import ConnectionTree, NodeData, TreeSearchBar
@@ -61,6 +62,9 @@ def only_select(engine: Engine, plan: Any) -> None:
 def schema_from_columns(name: str, columns: list[Any]) -> TableSchema:
     """Respaldo para sesiones sin `table_info`: solo columnas, sin claves ni índices."""
     return TableSchema(name, tuple(ColumnSchema(c.name, c.type_name) for c in columns))
+
+
+MAX_FILTER_CELLS = 5000
 
 
 class TableActions:
@@ -323,6 +327,7 @@ class TableActions:
             engine_tag(conn.engine) if conn else "",
             conn.environment if conn else "",
             self.env_badge(env, policy) if conn else None,  # type: ignore[attr-defined]
+            flash=f"data:{id(tab)}" in self.flashing,  # type: ignore[attr-defined]
         )
 
     def _tab_tone(self, tab: TableTab) -> str:
@@ -398,6 +403,8 @@ class TableActions:
             if not self._tab_alive(tab, gen):
                 return
             tab.loading = False
+            if self.data_panel.current is not tab:
+                self.flash_tab(f"data:{id(tab)}")  # type: ignore[attr-defined]
             if not ok:
                 tab.page = old_page
                 tab.error = error
@@ -616,6 +623,9 @@ class TableActions:
             has_next=bool(tab and tab.can_next()),
             editable=bool(tab and tab.loaded and not tab.edit_state()[1]),
             cell_pending=self._cell_pending(tab),
+            numeric=self.selection_stats(panel.grid) is not None,  # type: ignore[attr-defined]
+            selected=bool(panel.grid.selection_rects()),
+            filterable=bool(tab and tab.loaded and tab.rows) and self._filter_column() is not None,
         )
         self.push_screen(  # type: ignore[attr-defined]
             ContextMenu(items, x, y), lambda choice: self._data_choice(choice)
@@ -644,10 +654,69 @@ class TableActions:
             self._copy_data(panel.row_text(), "No hay fila seleccionada")
         elif choice == "copy_column":
             self._copy_data(panel.column_text(), "No hay columna seleccionada")
+        elif choice == "filter_selection":
+            self.filter_by_selection()
         elif choice == "close_tab":
             self.close_data_tab()
         else:
             self.on_data_panel_request(DataPanel.Request(choice))
+
+    # ------------------------------------------------- filtrar por selección
+
+    def _selected_cells(self) -> list[tuple[int, int]]:
+        """Celdas de la selección de la tabla o, sin ella, la del cursor."""
+        grid = self.data_panel.grid
+        rects = grid.selection_rects()
+        if not rects:
+            return [(grid.cursor_row, grid.cursor_column)]
+        return cells_of(rects) if area(rects) <= MAX_FILTER_CELLS else []
+
+    def _filter_column(self) -> int | None:
+        columns = {c for _, c in self._selected_cells()}
+        return columns.pop() if len(columns) == 1 else None
+
+    def filter_by_selection(self) -> None:
+        """Pone en WHERE «columna entre los valores seleccionados»; el texto lo arma la sesión."""
+        tab = self.data_panel.current
+        if tab is None or tab.stub or not tab.loaded:
+            self.notify("Primero carga los datos de la tabla", severity="warning")  # type: ignore[attr-defined]
+            return
+        session = self.sessions.get(tab.conn_id)  # type: ignore[attr-defined]
+        if session is None:
+            self.notify("La conexión de esta pestaña ya no está abierta", severity="warning")  # type: ignore[attr-defined]
+            return
+        col = self._filter_column()
+        if col is None:
+            self.notify(  # type: ignore[attr-defined]
+                f"Filtrar por selección usa una sola columna (hasta {MAX_FILTER_CELLS} celdas)",
+                severity="warning",
+            )
+            return
+        # los valores del servidor: lo pendiente aún no existe allí y las filas nuevas tampoco
+        rows = [r for r, _ in self._selected_cells() if r < len(tab.rows)]
+        if not rows:
+            self.notify(  # type: ignore[attr-defined]
+                "Las filas nuevas sin enviar no sirven de filtro", severity="warning"
+            )
+            return
+        values = [tab.rows[r][col] for r in rows]
+        try:
+            column = tab.columns[col]
+            where = session.filter_condition(
+                column.name, values, base=tab.where, column_type=column.type_name
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.notify(f"No se pudo filtrar: {describe_error(exc)}", severity="error")  # type: ignore[attr-defined]
+            return
+
+        def apply() -> None:
+            self.data_panel.query_one("#d-where", Input).value = where
+            self.on_data_panel_request(DataPanel.Request("apply_filters"))
+
+        if tab.edits.empty:
+            apply()
+        else:
+            self.confirm_discard(tab, apply)  # type: ignore[attr-defined]
 
     # ---------------------------------------------------------- menú de tabla
 
@@ -698,11 +767,13 @@ class TableActions:
             return
         name = data.database
         if self._is_pg(data.conn_id) and name == self.database_of(data.conn_id):  # type: ignore[attr-defined]
+            self.set_console_database(data.conn_id, name)  # type: ignore[attr-defined]
             self.notify(f"{name} ya es la base activa")  # type: ignore[attr-defined]
             return
 
         def ok(_: Any) -> None:
             self.current_db[data.conn_id] = name  # type: ignore[attr-defined]
+            self.set_console_database(data.conn_id, name)  # type: ignore[attr-defined]
             if self.completion is not None:  # type: ignore[attr-defined]
                 self.completion.invalidate(data.conn_id)  # type: ignore[attr-defined]
             self.refresh_status()  # type: ignore[attr-defined]
