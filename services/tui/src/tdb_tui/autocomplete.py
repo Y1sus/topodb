@@ -327,7 +327,7 @@ class CompletionController:
     # ----------------------------------------------------------------- ventana
 
     def show(self, ed: Any, items: list[Completion]) -> None:
-        if len(self.app.screen_stack) > 1:
+        if len(self.app.screen_stack) > 1 or getattr(ed, "completion_blocked", False):
             return
         self.editor = ed
         self.replace_start = items[0].replace_start
@@ -354,6 +354,9 @@ class CompletionController:
         self.editor = None
 
     def request(self, ed: Any) -> None:
+        if getattr(ed, "completion_blocked", False):
+            self.app.notify("En modo vim se autocompleta en Insert", severity="warning")
+            return
         self.refresh(ed, manual=True)
 
     # ------------------------------------------------------------------- teclas

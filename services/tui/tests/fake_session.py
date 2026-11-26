@@ -35,10 +35,13 @@ from tdb_export import ExportCancelled, ExportError, export_pages
 from tdb_session._plan import statements_for
 from tdb_session.api import (
     Confirmation,
+    ConfirmationRequired,
     ConnectCancelled,
     ConnectFailed,
     DatabaseChanged,
     DatabaseError,
+    EditFailed,
+    EditResult,
     ExportFinished,
     ExportFormat,
     ExportProgress,
@@ -188,6 +191,12 @@ class ExportCall:
 
 
 @dataclass
+class EditCall:
+    change_set: Any
+    confirmation: Confirmation | None
+
+
+@dataclass
 class Forced:
     action: Action = Action.ALLOW
     confirm_text: str | None = None
@@ -217,6 +226,7 @@ class FakeSession:
         strict_busy: bool = False,
         real_parse: bool = False,
         zero_on: str | None = None,
+        warn_on: str | None = None,
     ) -> None:
         self.strict_busy = strict_busy
         self.busy_for: dict[str, int] = {}
@@ -260,6 +270,7 @@ class FakeSession:
         )
         self.real_parse = real_parse
         self.zero_on = zero_on  # las sentencias con este texto afectan 0 filas
+        self.warn_on = warn_on  # las sentencias con este texto devuelven 2 advertencias
         self.plan_calls: list[PlanCall] = []
         self.statements_calls: list[PlanCall] = []
         self.run_calls: list[RunCall] = []
@@ -288,6 +299,12 @@ class FakeSession:
         self.events: list[SessionEvent] = []
         self.plan_delay = 0.0
         self.select_calls: list[tuple[Any, ...]] = []
+        self.edit_calls: list[EditCall] = []
+        self.edits_applied: list[Any] = []
+        self.edit_error: Exception | None = None  # lo que lanza apply_edits (p. ej. EditFailed)
+        self.edit_forced: Forced | None = None  # política: pide confirmar el ChangeSet
+        self.edit_gate = threading.Event()  # sostiene apply_edits hasta que se libere
+        self.edit_gate.set()
 
     @property
     def state(self) -> SessionState:
@@ -601,8 +618,13 @@ class FakeSession:
                         self.cursors.append(cursor)
                     else:
                         affected = 0 if self.zero_on and self.zero_on in stmt.text else 1
+                warned = (
+                    ("Data truncated for column 'a'", "Out of range")
+                    if (self.warn_on and self.warn_on in stmt.text and not failed)
+                    else ()
+                )
                 report = StatementReport(
-                    stmt, 0.001, affected, "boom: error simulado" if failed else None
+                    stmt, 0.001, affected, "boom: error simulado" if failed else None, warned
                 )
                 reports.append(report)
                 self._record(
@@ -696,6 +718,52 @@ class FakeSession:
             ("id",) if has_id else (),
             (IndexSchema("PRIMARY", ("id",), True),) if has_id else (),
         )
+
+    def preview_edits(self, change_set: Any) -> tuple[str, ...]:
+        """SQL ilustrativo, uno por cambio, en el mismo orden (el real lo arma la sesión)."""
+        self.calls.append("preview_edits")
+        out = []
+        for ch in change_set.changes:
+            target = self._qualified(change_set.table, change_set.database)
+            where = " AND ".join(f"{k} = {v!r}" for k, v in ch.key.items())
+            vals = ", ".join(f"{k} = {v!r}" for k, v in ch.values.items())
+            if ch.kind.value == "update":
+                out.append(f"UPDATE {target} SET {vals} WHERE {where};")  # noqa: S608
+            elif ch.kind.value == "delete":
+                out.append(f"DELETE FROM {target} WHERE {where};")  # noqa: S608
+            else:
+                cols, lits = ", ".join(ch.values), ", ".join(repr(v) for v in ch.values.values())
+                out.append(f"INSERT INTO {target} ({cols}) VALUES ({lits});")  # noqa: S608
+        return tuple(out)
+
+    def apply_edits(self, change_set: Any, confirmation: Confirmation | None = None) -> EditResult:
+        """Réplica de Session.apply_edits: política, confirmación, fallo con rollback y éxito."""
+        self.edit_calls.append(EditCall(change_set, confirmation))
+        deadline = time.monotonic() + 8.0
+        while not self.edit_gate.wait(0.005) and time.monotonic() < deadline:
+            if self.cancel_event.is_set():  # `session.cancel()` durante el envío: rollback
+                self.cancel_event.clear()
+                raise EditFailed("consulta cancelada", 0)
+        for cursor in self.cursors:  # como la real: el cursor abierto queda cerrado
+            cursor.close()
+        if self.policy.read_only:
+            raise PlanRejected("la política del ambiente es de solo lectura")
+        forced = self.edit_forced
+        if forced is not None and forced.action is not Action.ALLOW:
+            if confirmation is None:
+                self._plan_id += 1
+                self._edit_issued = self._plan_id
+                raise ConfirmationRequired(
+                    "confirma el envío", self._plan_id, forced.action, forced.confirm_text
+                )
+            if confirmation.plan_id != getattr(self, "_edit_issued", None):
+                raise PlanRejected("confirmación de otro plan")
+            if forced.confirm_text is not None and confirmation.typed != forced.confirm_text:
+                raise PlanRejected("confirmación incorrecta")
+        if self.edit_error is not None:
+            raise self.edit_error
+        self.edits_applied.append(change_set)
+        return EditResult(len(change_set.changes), self.preview_edits(change_set), 0.01)
 
     def _qualified(self, table: str, database: str | None) -> str:
         if self.connection.engine is Engine.MONGODB:
@@ -882,6 +950,7 @@ __all__ = [
     "FakeSession",
     "FakeCursor",
     "Forced",
+    "EditCall",
     "ExportCall",
     "PlanRejected",
     "split_statements",

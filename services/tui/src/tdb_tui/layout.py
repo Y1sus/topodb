@@ -23,6 +23,7 @@ from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.message import Message
 from textual.widget import Widget
+from textual.widgets import Tabs
 
 from tdb_tui.files import write_atomic
 
@@ -37,7 +38,8 @@ CENTER_MIN = 30
 LEFT_MIN = 24
 DATA_MIN = 30
 EDITOR_MIN = 6
-RESULTS_MIN = 5
+RESULTS_MIN = 7
+EDITOR_SHARE = 0.4
 BIG_STEP = 8
 MAX_CELLS = 1000
 
@@ -77,9 +79,9 @@ def data_width(want: int | None, work_w: int) -> int:
 
 
 def results_height(want: int | None, left_h: int) -> int:
-    """Alto de resultados; `left_h` incluye el divisor. Sin preferencia, a partes iguales."""
+    """Alto de resultados (`left_h` incluye el divisor); sin preferencia, 40 % editor."""
     total = left_h - 1
-    pick = total // 2 if want is None else want
+    pick = total - round(total * EDITOR_SHARE) if want is None else want
     editor = fit(total - pick, total, EDITOR_MIN, RESULTS_MIN)
     return max(total, 2) - editor
 
@@ -91,6 +93,7 @@ class LayoutState:
     sidebar: int = SIDEBAR_DEFAULT
     results: int | None = None
     data: int | None = None
+    sidebar_hidden: bool = False
 
 
 def _cells(raw: Any, key: str) -> int:
@@ -105,15 +108,19 @@ def parse_layout(text: str) -> LayoutState:
         raw = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ValueError(f"TOML inválido: {exc}") from exc
-    unknown = set(raw) - {"schema_version", "sidebar", "results", "data"}
+    unknown = set(raw) - {"schema_version", "sidebar", "results", "data", "sidebar_hidden"}
     if unknown:
         raise ValueError(f"clave desconocida: {sorted(unknown)[0]}")
     if raw.get("schema_version", SCHEMA_VERSION) != SCHEMA_VERSION:
         raise ValueError("schema_version no soportada")
+    hidden = raw.get("sidebar_hidden", False)
+    if not isinstance(hidden, bool):
+        raise ValueError("sidebar_hidden: se esperaba true o false")
     return LayoutState(
         sidebar=_cells(raw["sidebar"], "sidebar") if "sidebar" in raw else SIDEBAR_DEFAULT,
         results=_cells(raw["results"], "results") if "results" in raw else None,
         data=_cells(raw["data"], "data") if "data" in raw else None,
+        sidebar_hidden=hidden,
     )
 
 
@@ -123,6 +130,8 @@ def dump_layout(state: LayoutState) -> str:
         lines.append(f"results = {int(state.results)}")
     if state.data is not None:
         lines.append(f"data = {int(state.data)}")
+    if state.sidebar_hidden:
+        lines.append("sidebar_hidden = true")
     return "\n".join(lines) + "\n"
 
 
@@ -247,6 +256,30 @@ class Splitter(Widget):
         self.post_message(self.Reset(self.kind))
 
 
+BAR_OWNERS = ("editors", "res-tabs")
+
+
+def _is_bar(widget: Any) -> bool:
+    """Divisores y barras de pestañas del mosaico: no son contenido donde parar."""
+    if isinstance(widget, Splitter):
+        return True
+    return isinstance(widget, Tabs) and any(node.id in BAR_OWNERS for node in widget.ancestors)
+
+
+def focus_skipping_bars(screen: Any, forward: bool = True) -> Any:
+    """Tab salta de panel en panel, sin paradas en divisores ni barras de pestañas.
+
+    Siguen siendo enfocables con el ratón (el divisor se mueve entonces con las flechas).
+    """
+    move = screen.focus_next if forward else screen.focus_previous
+    focused = move()
+    for _ in range(len(screen.focus_chain)):
+        if not _is_bar(focused):
+            break
+        focused = move()
+    return focused
+
+
 class _Resizes:
     """Al cambiar de tamaño un contenedor medido, vuelve a acotar los paneles (sin bucles)."""
 
@@ -277,6 +310,7 @@ class PaneLayout:
         self.state, self.load_error = load_layout(path)
         self.last_error: str | None = None
         self.saves = 0
+        self.held_data: int | None = None  # ancho del panel de datos mientras el árbol se oculta
 
     def _get(self, selector: str) -> Widget | None:
         try:
@@ -295,7 +329,8 @@ class PaneLayout:
             side.styles.width = side_width(self.state.sidebar, main.size.width)
         work, data = self._get("#work"), self._visible("#data-panel")
         if work is not None and data is not None and work.size.width:
-            data.styles.width = data_width(self.state.data, work.size.width)
+            want = self.state.data if self.state.data is not None else self.held_data
+            data.styles.width = data_width(want, work.size.width)
         left, results = self._get("#left"), self._get("#results")
         if left is not None and results is not None and left.size.height:
             results.styles.height = results_height(self.state.results, left.size.height)
@@ -333,9 +368,19 @@ class PaneLayout:
         elif kind == KIND_RESULTS and (res := self._get("#results")):
             self.drag_to(kind, 0, res.region.y - 1 + dy, True)
 
+    def set_sidebar_hidden(self, hidden: bool) -> None:
+        """Guarda la visibilidad del árbol. Con el reparto automático, el panel de datos conserva
+        el ancho que tenía y el espacio libre va al editor y los resultados."""
+        data = self._visible("#data-panel")
+        self.held_data = data.region.width if hidden and data is not None else None
+        self.state = replace(self.state, sidebar_hidden=hidden)
+        self.save()
+
     def reset(self, kind: str | None = None) -> None:
         """Vuelve a los valores de fábrica (todo, o solo el divisor `kind`) y lo guarda."""
         fresh = LayoutState()
+        if kind in (None, KIND_DATA):
+            self.held_data = None
         if kind == KIND_SIDE:
             self.state = replace(self.state, sidebar=fresh.sidebar)
         elif kind == KIND_DATA:

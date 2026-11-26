@@ -10,6 +10,7 @@ from tdb_tui.widgets import ConnectionTree, SqlEditor
 from test_tui_connect import find
 from test_tui_mongo import mongo_app
 from textual.widgets import Button
+from textual.widgets._tabs import Underline
 from tui_helpers import (
     SIZE,
     make_app,
@@ -62,10 +63,14 @@ def test_barra_muestra_conexion_ambiente_con_color_base_y_tx(tmp_path):
             assert "Local MySQL" in b.plain and " local " in b.plain
             assert f" {NO_DB} ▾ " in b.plain and "Tx: Auto" in b.plain
             assert "read_only" not in b.plain
-            assert "#00aa00" in chip(b.rendered, " local ")
+            assert app.env_badge(*app._env_of(app.connection("loc")))[0].lower() in chip(
+                b.rendered, " local "
+            )
             await in_new_tab(app, pilot, "prod")
             assert "Prod PG" in b.plain and " ventas ▾ " in b.plain
-            assert "#ff0000" in chip(b.rendered, " production ")
+            assert app.env_badge(*app._env_of(app.connection("prod")))[0].lower() in chip(
+                b.rendered, " production "
+            )
 
     run(go())
 
@@ -76,7 +81,9 @@ def test_indicador_read_only_solo_con_politica_de_solo_lectura(tmp_path):
         async with app.run_test(size=SIZE) as pilot:
             await open_conn(app, pilot, "prod")
             assert "read_only" in bar(app).plain
-            assert "#ff0000" in chip(bar(app).rendered, "read_only")
+            assert app.env_badge(*app._env_of(app.connection("prod")))[0].lower() in chip(
+                bar(app).rendered, "read_only"
+            )
             await in_new_tab(app, pilot, "loc")
             assert "read_only" not in bar(app).plain
 
@@ -93,22 +100,37 @@ def test_pestanas_muestran_conexion_y_color_del_ambiente(tmp_path):
     async def go():
         app = make_app(tmp_path, FakeFactory())
         async with app.run_test(size=SIZE) as pilot:
-            assert tab_of(app).label.plain == "Consulta 1"
+            assert "Consulta 1" in tab_of(app).label.plain
             await open_conn(app, pilot, "loc")
             tab = tab_of(app)
-            assert tab.label.plain == "Consulta 1 [Local MySQL]"
+            assert "Consulta 1 [Local MySQL]" in tab.label.plain
+            assert (
+                "LOCAL" not in tab.label.plain
+            )  # el ambiente sale arriba; la pestaña solo se colorea
             tone = {
                 c: app.env_tone(*app._env_of(app.connection(c))).lower() for c in ("loc", "prod")
             }
-            assert tab.styles.color.hex.lower() == tone["loc"]
+            bg, _ = app.env_badge(*app._env_of(app.connection("loc")))
+            assert any(
+                getattr(sp.style, "background", None)
+                and sp.style.background.hex.lower() == bg.lower()
+                for sp in tab.label.spans
+            )
+
+            def underline() -> str:
+                bar = app.editors.query_one(Underline)
+                return bar._component_styles["underline--bar"].inline.color.hex.lower()
+
+            assert underline() == tone["loc"]
             ed2 = await app.action_new_tab(conn_id="prod")
             await settle(app, pilot)
             assert ed2.conn_id == "prod"
             tab2 = tab_of(app, 2)
-            assert tab2.label.plain == "Consulta 2 [Prod PG]"
-            assert tab2.styles.color.hex.lower() == tone["prod"]
-            assert tab2.styles.text_style.underline
-            assert tab_of(app).styles.color.hex.lower() == tone["loc"]
+            assert "Consulta 2 [Prod PG]" in tab2.label.plain and "PROD" not in tab2.label.plain
+            assert underline() == tone["prod"]
+            app.editors.active = "tab-1"
+            await settle(app, pilot)
+            assert underline() == tone["loc"]
 
     run(go())
 
@@ -131,7 +153,7 @@ def test_clic_en_la_base_abre_selector_y_cambia_con_feedback(tmp_path):
             assert "Base activa: other" in notices(app)
             assert " other ▾ " in b.plain
             assert "| other" in app.status_text()[0].plain
-            assert tab_of(app).label.plain == "Consulta 1 [Local MySQL]"
+            assert "Consulta 1 [Local MySQL] " in tab_of(app).label.plain
             await pilot.press("f4")
             await wait_for(lambda: isinstance(app.screen, ContextMenu), pilot)
             assert app.screen.items[1].label.startswith("●")

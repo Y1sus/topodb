@@ -17,12 +17,14 @@ REQUIRED = {
     "Al fallar: rollback",
     "Nueva pestaña",
     "Cerrar pestaña",
+    "Centro de notificaciones",
     "Recargar configuración",
     "Cambiar tema",
+    "Olvidar estado guardado",
     "Reconectar",
     "Exportar CSV",
     "Exportar JSON",
-    "Mostrar u ocultar barra lateral",
+    "Mostrar u ocultar árbol",
     "Mostrar u ocultar panel de datos",
     "Resaltar la sentencia a ejecutar",
     "Restablecer diseño",
@@ -38,6 +40,12 @@ REQUIRED = {
     "Comparar esquemas…",
     "Autocompletar",
     "Olvidar contraseña guardada",
+    "Gestor de conexiones",
+    "Nueva conexión",
+    "Editar conexión",
+    "Ambientes y políticas",
+    "Importar de DataGrip",
+    "Alternar editor vim/normal",
 }
 
 
@@ -95,6 +103,7 @@ def test_ocultar_barra_lateral_notifica(tmp_path):
             await pilot.press("ctrl+b")
             await pilot.pause()
             assert not app.query_one("#sidebar").display
+            assert app.focused is app.active_editor()
             assert "Barra lateral oculta" in notices(app)
 
     run(go())

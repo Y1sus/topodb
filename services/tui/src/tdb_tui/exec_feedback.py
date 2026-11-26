@@ -17,6 +17,7 @@ from tdb_session.api import RunStatus
 from textual.css.query import NoMatches
 
 from tdb_tui.activity import Activity, abbreviate, activity_text, export_speed, primary
+from tdb_tui.mark_detail import MarkDetailModal
 from tdb_tui.marks import RunMarks, fmt_clock, target_of
 from tdb_tui.theme import cursor_line_bg, cursor_statement_bg, spinner_frame, statement_bg
 
@@ -125,8 +126,13 @@ class ExecFeedback:
         for tab in self._data_tabs():
             if tab.loading:
                 key = f"data:{id(tab)}"
-                label = f"cargando datos de {tab.title}"
-                items.append(Activity(key, "data", label, self._first_seen(key, now), stoppable))
+                what = "aplicando cambios en" if tab.applying else "cargando datos de"
+                label = f"{what} {tab.title}"
+                items.append(
+                    Activity(
+                        key, "data", label, self._first_seen(key, now), stoppable or tab.applying
+                    )
+                )
         live = {a.key for a in items}
         for key in [k for k in self._seen if k not in live]:
             del self._seen[key]
@@ -296,13 +302,66 @@ class ExecFeedback:
         if name == "StatementStarted":
             marks.started(ev.index, self.now())
         elif name == "StatementFinished":
-            marks.finished(ev.index, ev.report, run.cancel_requested)
+            marks.finished(ev.index, ev.report, run.cancel_requested, self._where(run.conn_id))
         elif name == "RunFinished":
             cancelled = ev.status is RunStatus.CANCELLED
             marks.run_finished(cancelled, run.error or ev.message)
+            self._notify_server_warnings(ev)
         else:
             return
         self._repaint(run)
+
+    def _where(self, conn_id: str) -> str:
+        conn = self.connection(conn_id)  # type: ignore[attr-defined]
+        db = self.database_of(conn_id)  # type: ignore[attr-defined]
+        return (conn.name if conn else conn_id) + (f" / {db}" if db else "")
+
+    def _notify_server_warnings(self, ev: Any) -> None:
+        """Un solo aviso por ejecución con el conteo de advertencias del servidor."""
+        reports = [r for r in getattr(ev, "reports", ()) if getattr(r, "warnings", ())]
+        total = sum(len(r.warnings) for r in reports)
+        if total:
+            self.notify(  # type: ignore[attr-defined]
+                f"{total} advertencia(s) del servidor en {len(reports)} sentencia(s): "
+                f"{reports[0].warnings[0]}",
+                severity="warning",
+            )
+
+    # ------------------------------------------------------------------ saltar y detalle
+
+    def _mark_editor(self) -> Any:
+        from tdb_tui.widgets import SqlEditor  # noqa: PLC0415
+
+        focused = self.focused  # type: ignore[attr-defined]
+        return focused if isinstance(focused, SqlEditor) else None
+
+    def _jump_mark(self, step: int) -> None:
+        ed = self._mark_editor()
+        if ed is None:
+            return
+        mark = ed.marks.jump(ed.cursor_location[0], step)
+        if mark is None:
+            self.notify("No hay sentencias con ✗ o ⚠", routine=True)  # type: ignore[attr-defined]
+            return
+        ed.move_cursor((mark.row, 0), center=True)
+
+    def action_next_mark(self) -> None:
+        self._jump_mark(1)
+
+    def action_prev_mark(self) -> None:
+        self._jump_mark(-1)
+
+    def action_mark_detail(self) -> None:
+        ed = self._mark_editor()
+        if ed is None:
+            return
+        mark = ed.marks.at_row(ed.cursor_location[0])
+        if mark is None:
+            self.notify("La línea no tiene marca de ejecución", severity="warning")  # type: ignore[attr-defined]
+            return
+        title = f"Marca de la línea {mark.row + 1}"
+        lines = mark.detail_lines(self.now())
+        self.push_screen(MarkDetailModal(title, lines, self.copy_to_clipboard))  # type: ignore[attr-defined]
 
     def _repaint(self, run: Any) -> None:
         ed = run.owner

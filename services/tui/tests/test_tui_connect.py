@@ -35,8 +35,11 @@ def test_enter_sobre_conexion_abre_sesion_y_carga_bases(tmp_path):
             assert f.calls[0]["id"] == "loc" and f.calls[0]["policy"] == "open"
             assert "loc" in app.sessions
             assert any("Conectado a Local MySQL" in m for m in notices(app))
-            assert [c.label.plain for c in node.children] == ["app", "other"]
-            assert node.label.plain.startswith("● Local MySQL")
+            names = [c.label.plain.removeprefix("● ") for c in node.children]
+            assert names == ["app", "other"]
+            # conexión y base en uso se marcan igual en todos los ambientes: ◉ y ●
+            assert node.label.plain.startswith("◉ Local MySQL")
+            assert sum(c.label.plain.startswith("● ") for c in node.children) <= 1
             assert "Local MySQL" in app.status_text()[0].plain
 
     run(go())

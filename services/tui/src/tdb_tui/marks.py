@@ -131,6 +131,10 @@ class Mark:
     row: int = 0
     row_end: int = 0
     alive: bool = True
+    message: str = ""
+    warnings: tuple[str, ...] = ()
+    rows_affected: int | None = None
+    where: str = ""
 
     @property
     def terminal(self) -> bool:
@@ -150,17 +154,40 @@ class Mark:
         return " · ".join(p for p in (self.time_text(now), self.detail) if p)
 
     def describe(self, now: float) -> str:
-        """Detalle completo para el tooltip del margen."""
+        """Detalle completo para el tooltip del margen (todas las advertencias, una por línea)."""
         head = LABEL[self.state]
         tail = self.end_text(now)
-        return f"{head}: {tail}" if tail else head
+        text = f"{head}: {tail}" if tail else head
+        if len(self.warnings) > 1:
+            text += "\n" + "\n".join(f"- {one_line(w)}" for w in self.warnings)
+        return text
+
+    def detail_lines(self, now: float) -> list[str]:
+        """Detalle para el modal: estado, mensaje, advertencias, filas, tiempo y lugar."""
+        lines = [f"Estado: {LABEL[self.state]}"]
+        if self.message:
+            lines.append(f"Mensaje del servidor: {self.message}")
+        elif self.detail and not self.warnings:
+            lines.append(f"Detalle: {self.detail}")
+        if self.warnings:
+            lines.append(f"Advertencias ({len(self.warnings)}):")
+            lines.extend(f"  - {w}" for w in self.warnings)
+        if self.rows_affected is not None:
+            lines.append(f"Filas afectadas: {self.rows_affected}")
+        elapsed = self.time_text(now)
+        if elapsed:
+            lines.append(f"Tiempo: {elapsed}")
+        if self.where:
+            lines.append(f"Conexión y base: {self.where}")
+        return lines
 
 
 def attention_of(report: Any) -> str | None:
-    """Motivo de ⚠ tras ejecutar. Gancho del contrato v7: `warnings` del reporte, si existe."""
-    warnings = tuple(getattr(report, "warnings", ()) or ())
+    """Motivo de ⚠ tras ejecutar: la primera advertencia del servidor (+N más) o 0 filas."""
+    warnings = tuple(str(w) for w in (getattr(report, "warnings", ()) or ()) if str(w).strip())
     if warnings:
-        return one_line("; ".join(str(w) for w in warnings))
+        first = one_line(warnings[0], 120)
+        return first if len(warnings) == 1 else f"{first} (+{len(warnings) - 1} más)"
     kind = report.statement.kind
     if kind in (StatementKind.UPDATE, StatementKind.DELETE) and report.rows_affected == 0:
         return "0 filas afectadas"
@@ -236,6 +263,21 @@ class MarkBoard:
             self.touch()
         return mark
 
+    def drop_overlapped(self, fresh: Sequence[Mark]) -> None:
+        """Quita las marcas anteriores que solapan alguna de `fresh` (que no se solapan entre
+        sí): una búsqueda binaria por marca, también con miles de sentencias."""
+        if not fresh:
+            return
+        ranges = sorted((m.start, m.end) for m in fresh)
+        starts = [start for start, _ in ranges]
+        keep = {id(m) for m in fresh}
+
+        def overlapped(m: Mark) -> bool:
+            i = bisect_left(starts, m.end) - 1
+            return i >= 0 and ranges[i][1] > m.start
+
+        self.remove([m for m in self.marks if id(m) not in keep and overlapped(m)])
+
     def remove(self, marks: Iterable[Mark]) -> None:
         drop = {id(m) for m in marks}
         if not drop:
@@ -268,6 +310,26 @@ class MarkBoard:
     @property
     def animated(self) -> list[Mark]:
         return [m for m in self.marks if m.state is MarkState.RUNNING]
+
+    def attention(self) -> list[Mark]:
+        """Marcas con ✗ o ⚠ en el orden del texto."""
+        return sorted(
+            (m for m in self.marks if m.state in (MarkState.ERROR, MarkState.WARN)),
+            key=lambda m: m.start,
+        )
+
+    def jump(self, row: int, step: int) -> Mark | None:
+        """Siguiente (+1) o anterior (-1) marca con ✗ o ⚠ respecto a `row`, de forma cíclica."""
+        found = self.attention()
+        if not found:
+            return None
+        if step > 0:
+            return next((m for m in found if m.row > row), found[0])
+        return next((m for m in reversed(found) if m.row < row), found[-1])
+
+    def at_row(self, row: int) -> Mark | None:
+        """Marca de la sentencia que cubre `row` (en cualquiera de sus líneas)."""
+        return next((m for m in self.marks if m.row <= row <= m.row_end), None)
 
 
 @dataclass(frozen=True)
@@ -329,6 +391,7 @@ class RunMarks:
                     self.script, st.start, end, state, touch=False, bulk=True, detail=detail
                 )
             )
+        self.board.drop_overlapped([m for m in self.marks if m is not None])  # re-ejecución
         self.board.touch()  # una sola vez: 2000 sentencias congelaban la interfaz 10 s
 
     def blocked(self, reasons: Sequence[str]) -> None:
@@ -370,11 +433,17 @@ class RunMarks:
             m.state, m.t0, m.detail = MarkState.RUNNING, now, ""
             self.board.version += 1  # solo cambia el estado: las filas no se recalculan
 
-    def finished(self, index: int, report: Any, cancel_requested: bool = False) -> None:
+    def finished(
+        self, index: int, report: Any, cancel_requested: bool = False, where: str = ""
+    ) -> None:
         m = self._at(index)
         if m is None:
             return
         m.elapsed = report.elapsed
+        m.where = where
+        m.rows_affected = report.rows_affected
+        m.warnings = tuple(str(w) for w in (getattr(report, "warnings", ()) or ()))
+        m.message = str(report.error) if report.error and not cancel_requested else ""
         if report.error and cancel_requested:
             m.state, m.detail = MarkState.CANCELLED, "cancelada"
         elif report.error:

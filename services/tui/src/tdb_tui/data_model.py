@@ -2,8 +2,8 @@
 # Modelo puro de la vista de datos de tabla: pestaña, paginación, filtros y textos de estado.
 """Estado de una pestaña del panel de datos (sin Textual).
 
-`TableTab` conserva lo necesario para editar en una fase posterior: tabla, base, el `TableSchema`
-obtenido con `table_info` (incluida la clave primaria), la página y los filtros.
+`TableTab` conserva tabla, base, el `TableSchema` de `table_info` (incluida la clave primaria),
+la página, los filtros y el buffer de ediciones pendientes de la cuadrícula.
 """
 
 from __future__ import annotations
@@ -14,10 +14,15 @@ from typing import Any
 
 from tdb_contracts import Column, TableSchema
 
+from tdb_tui.edit_model import EditBuffer, edit_block
+
 PAGE_SIZES = (100, 200, 500, 1000)
 DEFAULT_PAGE_SIZE = 200
 _WHERE = re.compile(r"^\s*where\b\s*", re.IGNORECASE)
 _ORDER = re.compile(r"^\s*order\s+by\b\s*", re.IGNORECASE)
+
+STUB_LABEL = "Cargar datos"
+STUB_STATUS = "sin cargar: clic en «Cargar datos», Enter o Recargar"
 
 TabKey = tuple[str, "str | None", str]
 
@@ -79,6 +84,14 @@ class TableTab:
     sql: str = ""
     generation: int = 0
     loaded: bool = False
+    pending: bool = False  # filtros escritos y sin aplicar
+    edits: EditBuffer = field(default_factory=EditBuffer)
+    read_only: bool = False  # política del ambiente
+    applying: bool = False  # Submit en curso
+    mongo: bool = False
+    stub: bool = False  # restaurada de session.toml: muestra «Cargar datos» y aún no consultó nada
+    restored_pending: str = ""  # cambios pendientes guardados (JSON) que se reaplican al cargar
+    edit_cancel: bool = False  # se pidió cancelar el envío en curso (`esc`)
 
     @property
     def key(self) -> TabKey:
@@ -97,6 +110,31 @@ class TableTab:
     def primary_key(self) -> tuple[str, ...]:
         return self.schema.primary_key if self.schema is not None else ()
 
+    def edit_state(self) -> tuple[tuple[str, ...], str]:
+        """(columnas de la clave, motivo de solo lectura); sin motivo, la cuadrícula se edita."""
+        return edit_block(
+            self.schema,
+            tuple(c.name for c in self.columns),
+            is_view=self.is_view,
+            read_only=self.read_only,
+        )
+
+    @property
+    def view_rows(self) -> int:
+        """Filas visibles: las cargadas más las nuevas aún sin enviar."""
+        return len(self.rows) + len(self.edits.inserts)
+
+    def value_at(self, row: int, col: int) -> Any:
+        """Valor efectivo de una celda: el pendiente si lo hay y, si no, el cargado."""
+        n = len(self.rows)
+        name = self.columns[col].name
+        if row >= n:
+            return self.edits.inserts[row - n].get(name)
+        pending = self.edits.updates.get(row)
+        if pending and name in pending:
+            return pending[name]
+        return self.rows[row][col]
+
     def window(self) -> tuple[int, int]:
         return page_window(self.page, self.page_size)
 
@@ -107,8 +145,13 @@ class TableTab:
         self.rows = list(rows[: self.page_size])
         self.loaded = True
         self.error = ""
+        self.edits.clear()  # los índices pendientes ya no corresponden a la página nueva
 
     def status(self) -> str:
+        if self.stub:
+            return STUB_STATUS
+        if self.applying:
+            return "aplicando cambios…"
         if self.loading:
             return "cargando…"
         if self.error:
@@ -121,7 +164,7 @@ class TableTab:
         )
 
     def can_prev(self) -> bool:
-        return self.page > 0 and not self.loading
+        return self.page > 0 and not self.loading and not self.stub
 
     def can_next(self) -> bool:
-        return self.has_next and not self.loading
+        return self.has_next and not self.loading and not self.stub

@@ -358,3 +358,36 @@ def test_sesion_sin_table_info_cae_a_describe(tmp_path):
                 type(s).table_info = type(s).table_info_backup
 
     run(go())
+
+
+def test_la_conexion_y_la_base_en_uso_se_marcan_igual_en_cualquier_ambiente(tmp_path):
+    async def go():
+        app = make_app(tmp_path, FakeFactory())
+        async with app.run_test(size=SIZE) as pilot:
+            await open_conn(app, pilot, "loc")
+            tree = app.query_one(ConnectionTree)
+            tree.mark_in_use("loc", "other")
+            node = tree.conn_node("loc")
+            assert node.label.plain.startswith("◉ ")
+            assert [c.label.plain for c in node.children if c.label.plain.startswith("● ")] == [
+                "● other"
+            ]
+            tree.mark_in_use("prod", None)  # otra conexión en uso: la anterior vuelve a ●
+            assert tree.conn_node("loc").label.plain.startswith("● ")
+
+    run(go())
+
+
+def test_arbol_sin_barra_horizontal_y_con_nombres_largos_recortados(tmp_path):
+    async def go():
+        app = make_app(tmp_path, FakeFactory())
+        async with app.run_test(size=SIZE) as pilot:
+            await settle(app, pilot)
+            tree = app.query_one(ConnectionTree)
+            tree.root.add_leaf("n" * 120)
+            await settle(app, pilot)
+            assert tree.styles.overflow_x == "hidden" and not tree.show_horizontal_scrollbar
+            strip = tree.render_line(tree.last_line)
+            assert "…" in "".join(segment.text for segment in strip)
+
+    run(go())

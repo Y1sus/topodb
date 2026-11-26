@@ -12,7 +12,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Label, Static, TextArea
 
 from tdb_tui.screens import BaseModal
-from tdb_tui.theme import text_area_theme
+from tdb_tui.theme import patch_sql_highlight, text_area_theme
 from tdb_tui.ui import KEY_ESC, ActionButton, title_text
 
 
@@ -75,6 +75,7 @@ class DdlModal(BaseModal):
 
     def on_mount(self) -> None:
         area = self.query_one("#ddl-text", TextArea)
+        patch_sql_highlight(area)
         try:
             theme = text_area_theme(self.app.current_theme)
             area.register_theme(theme)

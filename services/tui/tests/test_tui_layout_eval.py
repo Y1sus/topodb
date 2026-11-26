@@ -28,21 +28,21 @@ async def check(app, size, trace):
     where = f"{size} {trace[-4:]}"
     sidebar, center = app.query_one("#sidebar"), app.query_one("#center")
     if sidebar.display:
-        assert sidebar.size.width >= 1 and center.size.width >= 1, where
+        assert sidebar.outer_size.width >= 1 and center.size.width >= 1, where
         if w - 1 >= L.SIDEBAR_MIN + L.CENTER_MIN:
-            assert sidebar.size.width >= L.SIDEBAR_MIN, where
+            assert sidebar.outer_size.width >= L.SIDEBAR_MIN, where
             assert center.size.width >= L.CENTER_MIN, where
     ed, res = app.query_one("#editors"), app.query_one("#results")
-    assert ed.size.height >= 1 and res.size.height >= 1, where
+    assert ed.size.height >= 1 and res.outer_size.height >= 1, where
     left = app.query_one("#left")
     if left.size.height - 1 >= L.EDITOR_MIN + L.RESULTS_MIN:
-        assert ed.size.height >= L.EDITOR_MIN and res.size.height >= L.RESULTS_MIN, where
+        assert ed.size.height >= L.EDITOR_MIN and res.outer_size.height >= L.RESULTS_MIN, where
     panel = app.data_panel
     if panel.display:
-        assert panel.size.width >= 1 and left.size.width >= 1, where
+        assert panel.outer_size.width >= 1 and left.size.width >= 1, where
         work = app.query_one("#work").size.width
         if work - 1 >= L.LEFT_MIN + L.DATA_MIN:
-            assert panel.size.width >= L.DATA_MIN and left.size.width >= L.LEFT_MIN, where
+            assert panel.outer_size.width >= L.DATA_MIN and left.size.width >= L.LEFT_MIN, where
         assert panel.region.right <= w and panel.region.bottom <= h, where
     keys = [t.key for t in panel.tabs]
     assert len(keys) == len(set(keys)), where

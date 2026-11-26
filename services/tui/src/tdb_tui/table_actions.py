@@ -29,8 +29,10 @@ from tdb_tui.files import slug, stamp
 from tdb_tui.flow import Request, describe_error
 from tdb_tui.menu import ContextMenu, data_items
 from tdb_tui.model import columns_word, is_mongo, tables_word
-from tdb_tui.schema_tree import ConnectionTree, NodeData
+from tdb_tui.schema_tree import ConnectionTree, NodeData, TreeSearchBar
 from tdb_tui.screens import ChoiceModal
+from tdb_tui.tab_label import TabInfo, engine_tag
+from tdb_tui.table_edits import DISCARDING, EDIT_REQUESTS
 from tdb_tui.table_screens import DdlModal, PropertiesModal
 
 
@@ -67,7 +69,7 @@ class TableActions:
 
     @property
     def data_panel(self) -> DataPanel:
-        return self.query_one(DataPanel)  # type: ignore[attr-defined, no-any-return]
+        return self.main_query(DataPanel)  # type: ignore[attr-defined, no-any-return]
 
     def _fetch_info(self, session: Session, table: str, database: str | None) -> TableSchema:
         fn = getattr(session, "table_info", None)
@@ -161,7 +163,7 @@ class TableActions:
         data = node.data
         n = self.ctree.fill_table(node, schema, mongo=mongo)  # type: ignore[attr-defined]
         engine = Engine.MONGODB if mongo else None
-        self.notify(f"{n} {columns_word(engine)} en {data.name}")  # type: ignore[attr-defined]
+        self.notify(f"{n} {columns_word(engine)} en {data.name}", routine=True)  # type: ignore[attr-defined]
 
     def on_tree_node_expanded(self, event: Tree.NodeExpanded) -> None:
         self._load_node(event.node)
@@ -196,9 +198,53 @@ class TableActions:
 
     def on_input_changed(self, event: Any) -> None:
         if getattr(event.input, "id", "") == "tree-filter":
-            total = self.ctree.set_filter(event.value)  # type: ignore[attr-defined]
-            if event.value.strip():
-                self.notify(f"Filtro «{event.value.strip()}»: {total} coincidencias", timeout=2)  # type: ignore[attr-defined]
+            tree: ConnectionTree = self.ctree  # type: ignore[attr-defined]
+            tree.set_filter(event.value)
+            tree.step_match(1)
+
+    def on_input_submitted(self, event: Any) -> None:
+        """Enter en el buscador abre los datos de la coincidencia actual."""
+        if getattr(event.input, "id", "") != "tree-filter":
+            return
+        event.stop()
+        tree: ConnectionTree = self.ctree  # type: ignore[attr-defined]
+        if self.editor_mode == "vim":  # type: ignore[attr-defined]
+            tree.confirm_search()
+            return
+        node = tree.current_match() or next(iter(tree.match_nodes()), None)
+        if node is None:
+            self.notify("No hay tablas que abrir con ese filtro", severity="warning")  # type: ignore[attr-defined]
+            return
+        tree.focus()
+        tree.post_message(ConnectionTree.OpenTable(node))
+
+    def on_connection_tree_filter_changed(self, msg: ConnectionTree.FilterChanged) -> None:
+        """Contador «N de M», mensaje sin coincidencias y estado de los botones del buscador."""
+        tree: ConnectionTree = self.ctree  # type: ignore[attr-defined]
+        self.query_one(TreeSearchBar).show(  # type: ignore[attr-defined]
+            msg, tree.search_mode, self._search_target() is not None
+        )
+
+    def _search_target(self) -> Any:
+        """Nodo de la base activa cuya lista (o esquemas, en PostgreSQL) falta cargar."""
+        tree: ConnectionTree = self.ctree  # type: ignore[attr-defined]
+        node = tree.cursor_node
+        while node is not None and (node.data is None or node.data.kind != "conn"):
+            node = node.parent
+        conn_id = node.data.conn_id if node is not None else self.current_conn  # type: ignore[attr-defined]
+        if not conn_id or conn_id not in self.sessions:  # type: ignore[attr-defined]
+            return None
+        found = tree.container_node(conn_id, self.database_of(conn_id), schema=False)  # type: ignore[attr-defined]
+        return found if found is not None and not found.data.loaded else None
+
+    def on_connection_tree_load_active(self, _msg: ConnectionTree.LoadActive) -> None:
+        """Carga las tablas de la base activa con la cola serializada (en PostgreSQL, esquemas)."""
+        node = self._search_target()
+        if node is None:
+            self.notify("La base activa ya está cargada", timeout=2)  # type: ignore[attr-defined]
+            return
+        self.ctree.autoload = True  # type: ignore[attr-defined]
+        node.expand()
 
     # --------------------------------------------------------- panel de datos
 
@@ -243,8 +289,12 @@ class TableActions:
         if idx is not None:
             panel.activate(idx)
             panel.grid.focus()
+            if panel.tabs[idx].stub:
+                self.load_stub(panel.tabs[idx])
+                return
             self.notify(f"{panel.tabs[idx].title} ya está abierta", timeout=2)  # type: ignore[attr-defined]
             return
+        _, policy = self._env_of(conn)  # type: ignore[attr-defined]
         tab = TableTab(
             conn_id,
             database,
@@ -252,13 +302,27 @@ class TableActions:
             conn.name,
             is_view,
             page_size=self.data_page_size,  # type: ignore[attr-defined]
+            read_only=bool(policy and policy.read_only)
+            or bool(getattr(session, "read_only", False)),
+            mongo=is_mongo(conn.engine),
         )
-        panel.tone = self._tab_tone
+        panel.tone, panel.meta = self._tab_tone, self._tab_meta
         panel.add_tab(tab)
         tab.loading = True
         panel.render_rows()
         panel.grid.focus()
         self._tab_schema_then_page(tab, session)
+
+    def _tab_meta(self, tab: TableTab) -> TabInfo:
+        conn = self.connection(tab.conn_id)  # type: ignore[attr-defined]
+        env, policy = self._env_of(conn)  # type: ignore[attr-defined]
+        return TabInfo(
+            tab.title,
+            self.icon("view" if tab.is_view else "table"),  # type: ignore[attr-defined]
+            engine_tag(conn.engine) if conn else "",
+            conn.environment if conn else "",
+            self.env_badge(env, policy) if conn else None,  # type: ignore[attr-defined]
+        )
 
     def _tab_tone(self, tab: TableTab) -> str:
         env, policy = self._env_of(self.connection(tab.conn_id))  # type: ignore[attr-defined]
@@ -356,6 +420,7 @@ class TableActions:
                 return
             tab.loading = False
             tab.set_page_rows(page.columns, list(page.rows))
+            self.reapply_pending(tab)  # type: ignore[attr-defined]
             self.data_panel.render_rows()
             self.notify(  # type: ignore[attr-defined]
                 f"{len(tab.rows)} filas de {tab.title} ({tab.status().split(' | ')[0]})",
@@ -388,9 +453,24 @@ class TableActions:
         if tab is None:
             self.notify("No hay una tabla abierta", severity="warning")  # type: ignore[attr-defined]
             return
+        if tab.stub and self._stub_request(tab, action, panel):
+            return
+        if action in EDIT_REQUESTS:
+            self.edit_request(action)  # type: ignore[attr-defined]
+            return
+        moves = action in DISCARDING and not (
+            (action == "prev" and not tab.can_prev()) or (action == "next" and not tab.can_next())
+        )
+        if moves and tab.applying:
+            self.notify("Espera: se están aplicando los cambios", severity="warning")  # type: ignore[attr-defined]
+            return
+        if moves and not tab.edits.empty:
+            self.confirm_discard(tab, lambda: self.on_data_panel_request(msg))  # type: ignore[attr-defined]
+            return
         if action == "apply_filters":
             where, order = panel.filters()
             tab.where, tab.order_by = clean_where(where), clean_order(order)
+            tab.pending = False
             tab.total = None
             self._load_page(tab, 0)
         elif action == "reload":
@@ -412,6 +492,41 @@ class TableActions:
         elif action == "export":
             self.export_table(tab.conn_id, tab.database, tab.table, tab.where, tab.order_by)
 
+    def _stub_request(self, tab: TableTab, action: str, panel: DataPanel) -> bool:
+        """Pestaña restaurada sin datos: recargar, Enter o clic la cargan; lo demás espera."""
+        if action == "apply_filters":
+            where, order = panel.filters()
+            tab.where, tab.order_by, tab.pending = clean_where(where), clean_order(order), False
+        elif action not in ("reload", "edit_cell"):
+            if action in EDIT_REQUESTS or action in ("prev", "next", "page_size"):
+                self.notify("Primero carga los datos de la tabla", severity="warning")  # type: ignore[attr-defined]
+                return True
+            return False
+        self.load_stub(tab)
+        return True
+
+    def load_stub(self, tab: TableTab) -> None:
+        """Primera carga de una pestaña restaurada; si la conexión está cerrada, conecta primero."""
+        if not tab.stub:
+            return
+        if tab.conn_id not in self.sessions:  # type: ignore[attr-defined]
+            if self.connection(tab.conn_id) is None:  # type: ignore[attr-defined]
+                self.notify("La conexión de esta tabla ya no existe", severity="warning")  # type: ignore[attr-defined]
+                return
+            self.after_connect(tab.conn_id, lambda: self.load_stub(tab))  # type: ignore[attr-defined]
+            return
+        session = self.sessions[tab.conn_id]  # type: ignore[attr-defined]
+        if not self._tab_alive(tab):
+            return
+        tab.stub = False
+        _, policy = self._env_of(self.connection(tab.conn_id))  # type: ignore[attr-defined]
+        tab.read_only = bool(policy and policy.read_only) or bool(
+            getattr(session, "read_only", False)
+        )
+        tab.loading = True
+        self.data_panel.render_rows()
+        self._tab_schema_then_page(tab, session)
+
     def _copy_data(self, text: str | None, empty: str) -> None:
         if text is None:
             self.notify(empty, severity="warning")  # type: ignore[attr-defined]
@@ -425,6 +540,10 @@ class TableActions:
 
     def close_data_tab(self, index: int | None = None) -> None:
         panel = self.data_panel
+        target = panel.tabs[panel.active if index is None else index] if panel.tabs else None
+        if target is not None and (not target.edits.empty or target.restored_pending):
+            self.confirm_discard(target, lambda: self.close_data_tab(index))  # type: ignore[attr-defined]
+            return
         tab = panel.close(index)
         if tab is None:
             return
@@ -451,14 +570,27 @@ class TableActions:
         panel = self.data_panel
         tab = panel.current
         items = data_items(
-            self.keymap,  # type: ignore[attr-defined]
+            self.grid_keymap(),  # type: ignore[attr-defined]
             has_rows=bool(tab and tab.rows),
             has_prev=bool(tab and tab.can_prev()),
             has_next=bool(tab and tab.can_next()),
+            editable=bool(tab and tab.loaded and not tab.edit_state()[1]),
+            cell_pending=self._cell_pending(tab),
         )
         self.push_screen(  # type: ignore[attr-defined]
             ContextMenu(items, x, y), lambda choice: self._data_choice(choice)
         )
+
+    def _cell_pending(self, tab: TableTab | None) -> bool:
+        """La celda bajo el cursor tiene un cambio local (o su fila es nueva o está borrada)."""
+        if tab is None or not tab.columns:
+            return False
+        coord = self.data_panel.grid.cursor_coordinate
+        n = len(tab.rows)
+        if coord.row >= n:
+            return coord.row < tab.view_rows
+        pending = tab.edits.updates.get(coord.row, {})
+        return tab.columns[min(coord.column, len(tab.columns) - 1)].name in pending
 
     def _data_choice(self, choice: str | None) -> None:
         panel = self.data_panel

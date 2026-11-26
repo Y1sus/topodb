@@ -117,10 +117,10 @@ def test_state_dir_respeta_xdg_y_cae_a_local_state(tmp_path):
 def widths(app):
     q = app.query_one
     return {
-        "side": q("#sidebar").size.width,
+        "side": q("#sidebar").outer_size.width,
         "center": q("#center").size.width,
         "editors": q("#editors").size.height,
-        "results": q("#results").size.height,
+        "results": q("#results").outer_size.height,
     }
 
 
@@ -131,7 +131,7 @@ def test_arrastrar_el_divisor_lateral_cambia_el_ancho_y_se_persiste(tmp_path):
             await pilot.pause()
             assert widths(app)["side"] == 34
             await drag(pilot, "#split-side", (50, 10))
-            assert app.query_one("#sidebar").size.width == 50
+            assert app.query_one("#sidebar").outer_size.width == 50
             assert app.pane_layout.state.sidebar == 50
         state, error = L.load_layout(tmp_path / "state" / "layout.toml")
         assert error is None and state.sidebar == 50
@@ -145,7 +145,7 @@ def test_arrastre_sin_soltar_mueve_pero_no_guarda_hasta_soltar(tmp_path):
         async with app.run_test(size=SIZE) as pilot:
             await pilot.pause()
             await drag(pilot, "#split-side", (44, 10), release=False)
-            assert app.query_one("#sidebar").size.width == 44
+            assert app.query_one("#sidebar").outer_size.width == 44
             assert not (tmp_path / "state" / "layout.toml").exists()
             await pilot.mouse_up(offset=(44, 10))
             await pilot.pause()
@@ -164,19 +164,20 @@ def test_arrastres_extremos_respetan_minimos_y_nunca_ocultan_un_panel(tmp_path, 
             for target in ((0, 1), (w - 1, 1), (w // 2, 1)):
                 await drag(pilot, "#split-side", target)
                 side, center = app.query_one("#sidebar"), app.query_one("#center")
-                assert side.size.width >= 1 and center.size.width >= 1
+                assert side.outer_size.width >= 1 and center.size.width >= 1
                 if w - 1 >= L.SIDEBAR_MIN + L.CENTER_MIN:
-                    assert side.size.width >= L.SIDEBAR_MIN and center.size.width >= L.CENTER_MIN
+                    assert side.outer_size.width >= L.SIDEBAR_MIN
+                    assert center.size.width >= L.CENTER_MIN
             for target in ((5, 0), (5, h - 1), (5, h // 2)):
                 await pilot.mouse_down("#split-results")
                 await pilot.hover(offset=target)
                 await pilot.mouse_up(offset=target)
                 await pilot.pause()
                 ed, res = app.query_one("#editors"), app.query_one("#results")
-                assert ed.size.height >= 1 and res.size.height >= 1
+                assert ed.size.height >= 1 and res.outer_size.height >= 1
                 left = app.query_one("#left").size.height
                 if left - 1 >= L.EDITOR_MIN + L.RESULTS_MIN:
-                    assert ed.size.height >= L.EDITOR_MIN and res.size.height >= L.RESULTS_MIN
+                    assert ed.size.height >= L.EDITOR_MIN and res.outer_size.height >= L.RESULTS_MIN
 
     run(go())
 
@@ -189,8 +190,8 @@ def test_divisor_resultados_arrastra_y_el_editor_conserva_su_minimo(tmp_path):
             before = widths(app)["results"]
             sp = app.query_one("#split-results")
             await drag(pilot, "#split-results", (sp.region.x + 3, sp.region.y - 6))
-            assert app.query_one("#results").size.height > before
-            assert app.pane_layout.state.results == app.query_one("#results").size.height
+            assert app.query_one("#results").outer_size.height > before
+            assert app.pane_layout.state.results == app.query_one("#results").outer_size.height
 
     run(go())
 
@@ -203,21 +204,21 @@ def test_teclado_en_el_divisor_flechas_shift_y_home(tmp_path):
             app.query_one("#split-side").focus()
             await pilot.press("right")
             await pilot.pause()
-            assert app.query_one("#sidebar").size.width == 35
+            assert app.query_one("#sidebar").outer_size.width == 35
             await pilot.press("shift+left")
             await pilot.pause()
-            assert app.query_one("#sidebar").size.width == 35 - L.BIG_STEP
+            assert app.query_one("#sidebar").outer_size.width == 35 - L.BIG_STEP
             await pilot.press("up")  # eje que no aplica a un divisor vertical
             await pilot.pause()
-            assert app.query_one("#sidebar").size.width == 35 - L.BIG_STEP
+            assert app.query_one("#sidebar").outer_size.width == 35 - L.BIG_STEP
             await pilot.press("home")
             await pilot.pause()
-            assert app.query_one("#sidebar").size.width == L.SIDEBAR_DEFAULT
+            assert app.query_one("#sidebar").outer_size.width == L.SIDEBAR_DEFAULT
             app.query_one("#split-results").focus()
-            before = app.query_one("#results").size.height
+            before = app.query_one("#results").outer_size.height
             await pilot.press("up")
             await pilot.pause()
-            assert app.query_one("#results").size.height == before + 1
+            assert app.query_one("#results").outer_size.height == before + 1
 
     run(go())
 
@@ -228,11 +229,11 @@ def test_restablecer_diseno_desde_la_paleta_borra_las_preferencias(tmp_path):
         async with app.run_test(size=SIZE) as pilot:
             await pilot.pause()
             await drag(pilot, "#split-side", (55, 10))
-            assert app.query_one("#sidebar").size.width == 55
+            assert app.query_one("#sidebar").outer_size.width == 55
             titles = {c.title: c for c in app.get_system_commands(app.screen)}
             titles["Restablecer diseño"].callback()
             await pilot.pause()
-            assert app.query_one("#sidebar").size.width == L.SIDEBAR_DEFAULT
+            assert app.query_one("#sidebar").outer_size.width == L.SIDEBAR_DEFAULT
             assert L.load_layout(tmp_path / "state" / "layout.toml")[0] == L.LayoutState()
             assert "Diseño restablecido" in notices(app)
 
@@ -245,11 +246,11 @@ def test_layout_guardado_se_aplica_al_arrancar_y_se_reacota_en_pantalla_chica(tm
         app = make_app(tmp_path, FakeFactory())
         async with app.run_test(size=(60, 20)) as pilot:
             await pilot.pause()
-            assert app.query_one("#sidebar").size.width < 60
+            assert app.query_one("#sidebar").outer_size.width < 60
             assert app.query_one("#center").size.width >= 1
             await pilot.resize_terminal(200, 60)
             await pilot.pause()
-            assert app.query_one("#sidebar").size.width == 60
+            assert app.query_one("#sidebar").outer_size.width == 60
 
     run(go())
 
@@ -262,7 +263,7 @@ def test_layout_corrupto_avisa_y_arranca_con_valores_de_fabrica(tmp_path):
         app = make_app(tmp_path, FakeFactory())
         async with app.run_test(size=SIZE) as pilot:
             await pilot.pause()
-            assert app.query_one("#sidebar").size.width == L.SIDEBAR_DEFAULT
+            assert app.query_one("#sidebar").outer_size.width == L.SIDEBAR_DEFAULT
             assert any("Diseño inválido" in m for m in notices(app, "warning"))
             assert path.read_text(encoding="utf-8") == "sidebar = [[["  # no se pisa solo
 
@@ -279,7 +280,7 @@ def test_ocultar_la_barra_lateral_oculta_su_divisor(tmp_path):
             await pilot.press("ctrl+b")
             await pilot.pause()
             assert app.query_one("#split-side").display
-            assert app.query_one("#sidebar").size.width == L.SIDEBAR_DEFAULT
+            assert app.query_one("#sidebar").outer_size.width == L.SIDEBAR_DEFAULT
 
     run(go())
 
@@ -307,7 +308,7 @@ def test_el_ancho_del_arbol_no_cambia_al_abrir_conexiones(tmp_path):
             await drag(pilot, "#split-side", (40, 5))
             await open_conn(app, pilot, "loc")
             await settle(app, pilot)
-            assert app.query_one("#sidebar").size.width == 40
+            assert app.query_one("#sidebar").outer_size.width == 40
             assert app.query_one(ConnectionTree).size.width <= 40
 
     run(go())
@@ -324,7 +325,8 @@ def test_sabotaje_sin_arrastre_el_ancho_no_cambia_y_la_prueba_real_fallaria(tmp_
         async with app.run_test(size=SIZE) as pilot:
             await pilot.pause()
             await drag(pilot, "#split-side", (50, 10))
-            assert app.query_one("#sidebar").size.width != 50  # el test de arrastre exige == 50
+            side = app.query_one("#sidebar")
+            assert side.outer_size.width != 50  # el test de arrastre exige == 50
 
     run(go())
 
@@ -347,3 +349,26 @@ def test_sabotaje_si_se_guarda_sin_atomicidad_un_corte_deja_basura(tmp_path, mon
     assert L.save_layout(path, L.LayoutState(44, 9, 55)) is not None
     state, error = L.load_layout(path)
     assert error is not None  # con escritura directa el archivo queda corrupto; la real no
+
+
+def test_tamanos_de_fabrica_40_editor_60_resultados_y_el_guardado_manda(tmp_path):
+    assert L.results_height(None, 41) == 24 and 40 - 24 == 16  # 40 % editor
+    assert (
+        L.results_height(None, 20) >= L.RESULTS_MIN
+        and 19 - L.results_height(None, 20) >= L.EDITOR_MIN
+    )  # respeta mínimos
+    assert L.results_height(12, 41) == 12  # preferencia del usuario intacta
+
+    async def go():
+        app = make_app(tmp_path, FakeFactory())
+        async with app.run_test(size=SIZE) as pilot:
+            await pilot.pause()
+            ed, res = widths(app)["editors"], widths(app)["results"]
+            assert abs(ed / (ed + res) - 0.4) < 0.06
+            app.pane_layout.drag_to("results", 0, 5)
+            app.pane_layout.reset("results")
+            await pilot.pause()
+            assert app.pane_layout.state.results is None
+            assert widths(app)["results"] == res  # «Restablecer diseño» vuelve al 60 %
+
+    run(go())

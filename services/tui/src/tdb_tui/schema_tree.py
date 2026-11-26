@@ -17,17 +17,25 @@ from typing import Any
 from rich.text import Text
 from tdb_config import FolderNode
 from tdb_contracts import Connection, Environment, Policy, TableSchema
-from textual import events
+from textual import events, on
+from textual.app import ComposeResult
 from textual.binding import Binding
+from textual.containers import Horizontal
 from textual.message import Message
-from textual.widgets import Input, Tree
+from textual.widgets import Button, Input, Static, Tree
 from textual.widgets._tree import TreeNode
 
 from tdb_tui.model import env_color
-from tdb_tui.ui import icon_of, muted, tdb_color
+from tdb_tui.tree_search import MODE_LABEL, effective_mode, next_mode, positions, spans_of
+from tdb_tui.ui import ActionButton, icon_of, muted, tdb_color
+from tdb_tui.vim_nav import NavKeys, token_of, vim_active
 
 TABLE_KINDS = ("table", "view")
+GROUPS = ("tables", "views", "collections")
+CONTAINERS = ("folder", "conn", "db", "schema", "group")
+HIT_STYLE = "bold reverse"
 LOADING = "cargando…"
+SCHEMA_CAP = 15
 
 
 @dataclass
@@ -42,6 +50,18 @@ class NodeData:
     table: str = ""
     items: list[str] = field(default_factory=list)
     label: Any = None
+    open: set[str] = field(default_factory=set)
+
+
+def node_path(node: TreeNode[NodeData]) -> tuple[str, ...]:
+    """Camino estable del nodo (`kind:nombre`, la conexión por su id) desde la raíz."""
+    parts: list[str] = []
+    cur: TreeNode[NodeData] | None = node
+    while cur is not None and cur.data is not None:
+        data = cur.data
+        parts.append(f"{data.kind}:{data.conn_id if data.kind == 'conn' else data.name}")
+        cur = cur.parent
+    return tuple(reversed(parts))
 
 
 def group_title(name: str, shown: int, total: int) -> str:
@@ -49,23 +69,81 @@ def group_title(name: str, shown: int, total: int) -> str:
     return f"{name} ({shown})" if shown == total else f"{name} ({shown}/{total})"
 
 
-def matches(name: str, needle: str) -> bool:
-    return needle.casefold() in name.casefold()
-
-
 class TreeFilter(Input):
-    """Campo de filtro del árbol: Esc limpia y devuelve el foco al árbol."""
+    """Buscador del árbol: flechas recorren coincidencias, Enter abre, Esc limpia y restaura."""
 
     DEFAULT_CSS = """
     TreeFilter { height: 1; border: none; padding: 0 1; background: $panel; display: none; }
     TreeFilter:focus { border: none; background: $panel; }
     """
-    BINDINGS = [Binding("escape", "clear_filter", "Limpiar filtro", show=False)]
+    BINDINGS = [
+        Binding("escape", "clear_filter", "Limpiar filtro", show=False),
+        Binding("down", "step(1)", show=False),
+        Binding("up", "step(-1)", show=False),
+        Binding("alt+m", "cycle_mode", "Modo", show=False),
+        Binding("alt+l", "load_active", "Cargar base activa", show=False),
+    ]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("select_on_focus", False)  # la tecla que abre la búsqueda no se pisa
+        super().__init__(*args, **kwargs)
 
     def action_clear_filter(self) -> None:
-        self.value = ""
-        self.display = False
-        self.app.query_one(ConnectionTree).focus()
+        self.app.query_one(ConnectionTree).close_search()
+
+    def action_step(self, delta: int) -> None:
+        self.app.query_one(ConnectionTree).step_match(delta)
+
+    def action_cycle_mode(self) -> None:
+        self.app.query_one(ConnectionTree).cycle_mode()
+
+    def action_load_active(self) -> None:
+        self.app.post_message(ConnectionTree.LoadActive())
+
+
+class TreeSearchBar(Horizontal):
+    """Una línea bajo el buscador: contador «N de M», modo (clic lo cambia) y cargar base activa."""
+
+    DEFAULT_CSS = """
+    TreeSearchBar { height: 1; display: none; background: $surface; }
+    TreeSearchBar #tree-search-info { width: 1fr; padding: 0 1; color: $tdb-muted; }
+    TreeSearchBar #tree-search-info.-empty { color: $tdb-warn; text-style: bold; }
+    TreeSearchBar ActionButton { margin: 0 0 0 1; }
+    """
+
+    def compose(self) -> ComposeResult:
+        yield Static("", id="tree-search-info", markup=False)
+        yield ActionButton("auto", id="ts-mode", tooltip="Modo de búsqueda (alt+m)")
+        yield ActionButton(
+            "Cargar", id="ts-load", tooltip="Cargar tablas de la base activa (alt+l)"
+        )
+
+    def show(self, msg: Any, mode: str, can_load: bool) -> None:
+        info = self.query_one("#tree-search-info", Static)
+        if not msg.text:
+            info.update(f"{msg.total} tablas cargadas")
+        elif msg.matches:
+            info.update(f"{msg.matches} de {msg.total}")
+        else:
+            info.update("Sin coincidencias")
+        info.tooltip = (
+            f"Sin coincidencias para «{msg.text}» en {msg.total} tablas cargadas"
+            if msg.text and not msg.matches
+            else "Solo busca en lo ya cargado; alt+l carga la base activa"
+        )
+        info.set_class(bool(msg.text) and not msg.matches, "-empty")
+        self.query_one("#ts-mode", Button).label = MODE_LABEL[mode]
+        self.query_one("#ts-load", Button).disabled = not can_load
+
+    @on(Button.Pressed, "#ts-mode")
+    def _mode(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.app.query_one(ConnectionTree).cycle_mode()
+
+    @on(Button.Pressed, "#ts-load")
+    def _load(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.app.post_message(ConnectionTree.LoadActive())
 
 
 class ConnectionTree(Tree[NodeData]):
@@ -74,6 +152,7 @@ class ConnectionTree(Tree[NodeData]):
     BINDINGS = [
         Binding("slash", "filter", "Filtrar", show=False),
         Binding("ctrl+f", "filter", "Filtrar", show=False),
+        Binding("escape", "close_search", "Limpiar filtro", show=False),
         Binding("right", "expand_node", show=False),
         Binding("left", "collapse_node", show=False),
     ]
@@ -85,16 +164,36 @@ class ConnectionTree(Tree[NodeData]):
             super().__init__()
             self.node = node
 
+    class FilterChanged(Message):
+        """El filtro cambió: coincidencias, tablas cargadas, modo efectivo y texto."""
+
+        def __init__(self, matches: int, total: int, mode: str, text: str) -> None:
+            super().__init__()
+            self.matches, self.total, self.mode, self.text = matches, total, mode, text
+
+    class LoadActive(Message):
+        """Pide cargar las tablas de la base activa para buscar en ellas."""
+
     def __init__(self, **kwargs: Any) -> None:
         super().__init__("conexiones", **kwargs)
         self.show_root = False
         self.guide_depth = 3
         self.filter_text = ""
+        self.search_mode = "auto"
+        self.search_total = 0
+        self.autoload = False
+        self._used_mode = "substring"
+        self._snapshot: list[tuple[TreeNode[NodeData], bool]] | None = None
+        self._cursor_match = -1
         self.info_cache: dict[tuple[str, str | None, str], TableSchema] = {}
         self.active_db: dict[str, str | None] = {}
+        self._in_use: tuple[str | None, str | None] = (None, None)
         self._conn_nodes: dict[str, TreeNode[NodeData]] = {}
         self._labels: dict[str, tuple[Connection, str, bool]] = {}
         self._origin: dict[str, tuple[Environment | None, Policy | None]] = {}
+        self.pending_open: set[tuple[str, ...]] = set()
+        self.pending_selected: tuple[str, ...] | None = None
+        self.vim_keys = NavKeys()
 
     # ------------------------------------------------------------ conexiones
 
@@ -141,12 +240,17 @@ class ConnectionTree(Tree[NodeData]):
             node = self._conn_nodes.get(conn_id)
             if node is not None:
                 node.set_label(self._label(conn_id))
+        self.refilter()
 
     def _label(self, conn_id: str, state: str = "") -> Text:
         conn, color, connected = self._labels[conn_id]
-        dot = "●" if connected else "○"
+        in_use = connected and self._in_use[0] == conn_id
+        dot = "◉" if in_use else "●" if connected else "○"
+        name_style = "bold" if in_use else ""
         label = Text.assemble(
-            (f"{dot} ", color), conn.name, (f"  {conn.environment}", f"italic {color}")
+            (f"{dot} ", f"bold {color}" if in_use else color),
+            (conn.name, name_style),
+            (f"  {conn.environment}", f"italic {color}"),
         )
         if state:
             label.append(f"  {state}", style="italic")
@@ -182,18 +286,53 @@ class ConnectionTree(Tree[NodeData]):
             return
         node.remove_children()
         self.active_db[conn_id] = active if schemas else None
+        if self._in_use[0] == conn_id and self._in_use[1] is None and active:
+            self._in_use = (conn_id, active)  # la base llega después que la conexión
         for db in databases:
             on = schemas and db == active
-            label: Any = self._db_label(db, on) if schemas else db
+            in_use = self._in_use == (conn_id, db)
+            label: Any = (
+                self._db_label(db, on, in_use) if schemas else self._plain_db_label(db, in_use)
+            )
             self._add_child(
                 node, label, NodeData("db", db, conn_id, db), expandable=on or not schemas
             )
         node.data.loaded = True
         node.expand()
 
-    def _db_label(self, name: str, active: bool) -> Text:
+    def _db_label(self, name: str, active: bool, in_use: bool = False) -> Text:
         mark, tone = ("●", tdb_color(self, "tdb-ok")) if active else ("○", muted(self))
-        return Text.assemble((f"{mark} ", tone), name)
+        return Text.assemble((f"{mark} ", tone), (name, "bold" if in_use else ""))
+
+    def _plain_db_label(self, name: str, in_use: bool) -> Any:
+        """MySQL, MariaDB y Mongo: la base en uso lleva ● y negrita; las demás, solo el nombre."""
+        if not in_use:
+            return name
+        return Text.assemble(("● ", f"bold {tdb_color(self, 'tdb-ok')}"), (name, "bold"))
+
+    def mark_in_use(self, conn_id: str | None, database: str | None) -> None:
+        """Marca la conexión y la base que usa el editor activo (igual en todos los ambientes)."""
+        old = self._in_use
+        self._in_use = (conn_id, database)
+        if old == self._in_use:
+            return
+        for cid in {old[0], conn_id} - {None}:
+            node = self._conn_nodes.get(str(cid))
+            if node is None:
+                continue
+            node.set_label(self._label(str(cid)))
+            pg = self.active_db.get(str(cid)) is not None
+            for child in node.children:
+                data = child.data
+                if data is None or data.kind != "db":
+                    continue
+                in_use = self._in_use == (cid, data.name)
+                if pg:
+                    child.set_label(
+                        self._db_label(data.name, data.name == self.active_db[str(cid)], in_use)
+                    )
+                else:
+                    child.set_label(self._plain_db_label(data.name, in_use))
 
     def add_schemas(self, node: TreeNode[NodeData], schemas: list[str]) -> None:
         """Esquemas de la base activa (PostgreSQL); `database` del nodo es el ESQUEMA."""
@@ -206,6 +345,9 @@ class ConnectionTree(Tree[NodeData]):
         data.loaded = True
         self.set_loading(node, False)
         node.allow_expand = bool(schemas)
+        if self.autoload:
+            for child in node.children[:SCHEMA_CAP]:
+                child.expand()
 
     def container_node(
         self, conn_id: str, database: str | None, *, schema: bool
@@ -230,12 +372,97 @@ class ConnectionTree(Tree[NodeData]):
         self, parent: TreeNode[NodeData], label: Any, data: NodeData, *, expandable: bool = False
     ) -> TreeNode[NodeData]:
         data.label = label
-        return parent.add(label, data, allow_expand=expandable)
+        node = parent.add(label, data, allow_expand=expandable)
+        if self.pending_open or self.pending_selected is not None:
+            self._reopen(node)
+        return node
 
-    def _table_label(self, kind: str, name: str) -> Text:
-        return Text.assemble(
-            (icon_of(self, "view" if kind == "view" else "table") + " ", muted(self)), name
-        )
+    # ------------------------------------------------------ estado recordado (P3)
+
+    def _reopen(self, node: TreeNode[NodeData]) -> None:
+        """Expande o selecciona el nodo recién creado si su camino viene del estado guardado."""
+        path = node_path(node)
+        if path in self.pending_open:
+            self.pending_open.discard(path)
+            if node.allow_expand and not node.is_expanded:
+                node.expand()
+        if self.pending_selected is not None and path == self.pending_selected:
+            self.pending_selected = None
+            if self._cursor_on_prefix(path):
+                self.call_after_refresh(self.move_cursor, node)
+
+    def _cursor_on_prefix(self, path: tuple[str, ...]) -> bool:
+        cur = self.cursor_node
+        if cur is None or cur.data is None:
+            return True
+        here = node_path(cur)
+        return path[: len(here)] == here
+
+    def restore_state(
+        self, expanded: list[tuple[str, ...]], selected: tuple[str, ...] | None
+    ) -> None:
+        """Aplica lo guardado a los nodos que ya existen (carpetas y conexiones); el resto se
+        aplica al aparecer, cuando la conexión carga sus hijos."""
+        self.pending_open = set(expanded)
+        self.pending_selected = selected
+        stack = list(self.root.children)
+        best: TreeNode[NodeData] | None = None
+        while stack:
+            node = stack.pop()
+            data = node.data
+            if data is None:
+                continue
+            path = node_path(node)
+            if data.kind == "folder":
+                if path in self.pending_open:
+                    node.expand()
+                else:
+                    node.collapse()
+                self.pending_open.discard(path)
+            elif path in self.pending_open and node.allow_expand:
+                node.expand()
+                self.pending_open.discard(path)
+            if selected is not None and path == selected[: len(path)]:
+                best = node if best is None or len(path) > len(node_path(best)) else best
+            stack.extend(node.children)
+        if best is not None:
+            node_path_best = node_path(best)
+            self.pending_selected = None if node_path_best == selected else selected
+            self.call_after_refresh(self.move_cursor, best)
+
+    def state_paths(self) -> tuple[list[tuple[str, ...]], tuple[str, ...] | None]:
+        """(caminos expandidos, camino seleccionado) para guardar; con filtro activo usa la
+        expansión previa al filtro. Incluye lo pendiente de aplicar (conexiones sin abrir)."""
+        out: set[tuple[str, ...]] = set(self.pending_open)
+        if self._snapshot is not None:
+            out.update(node_path(n) for n, was in self._snapshot if was and n.parent is not None)
+            for group in self._groups():
+                kind = "view" if group.data.group == "views" else "table"
+                base = node_path(group)
+                out.update((*base, f"{kind}:{name}") for name in group.data.open)
+        else:
+            stack = list(self.root.children)
+            while stack:
+                node = stack.pop()
+                if node.data is not None and node.is_expanded:
+                    out.add(node_path(node))
+                    stack.extend(node.children)
+        cur = self.cursor_node
+        selected = node_path(cur) if cur is not None and cur.data is not None else None
+        pend = self.pending_selected
+        if pend is not None:
+            if selected is None or pend[: len(selected)] == selected:
+                selected = pend
+            else:
+                self.pending_selected = None
+        return sorted(out), selected
+
+    def _table_label(self, kind: str, name: str, hit: list[int] | None = None) -> Text:
+        head = icon_of(self, "view" if kind == "view" else "table") + " "
+        label = Text.assemble((head, muted(self)), name)
+        for start, end in spans_of(hit or []):
+            label.stylize(HIT_STYLE, len(head) + start, len(head) + end)
+        return label
 
     def set_loading(self, node: TreeNode[NodeData], on: bool) -> None:
         """Marca el nodo con «cargando…» mientras su carga está en curso."""
@@ -273,40 +500,165 @@ class ConnectionTree(Tree[NodeData]):
         data.loaded = True
         self.set_loading(node, False)
         node.allow_expand = bool(tables or views)
+        self.refilter()
+
+    def _groups(self) -> list[TreeNode[NodeData]]:
+        """Grupos de tablas, vistas o colecciones, de arriba abajo."""
+        out: list[TreeNode[NodeData]] = []
+        stack = list(reversed(self.root.children))
+        while stack:
+            node = stack.pop()
+            data = node.data
+            if data is not None and data.group in GROUPS:
+                out.append(node)
+            elif data is not None and data.kind in ("folder", "conn", "db", "schema"):
+                stack.extend(reversed(node.children))
+        return out
 
     def render_group(self, node: TreeNode[NodeData]) -> None:
         """Reconstruye los hijos de un grupo con el filtro vigente (sin tocar otros nodos)."""
         data = node.data
         needle = self.filter_text
-        shown = [n for n in data.items if matches(n, needle)] if needle else list(data.items)
+        hits: dict[str, list[int]] = {}
+        if needle:
+            for name in data.items:
+                found = positions(name, needle, self._used_mode)
+                if found is not None:
+                    hits[name] = found
+        shown = [n for n in data.items if n in hits] if needle else list(data.items)
+        now = {c.data.name: c.is_expanded for c in node.children if c.data is not None}
+        data.open = {n for n in data.open if n not in now} | {n for n, on in now.items() if on}
         node.remove_children()
         kind = "view" if data.group == "views" else "table"
         for name in shown:
-            self._add_child(
+            child = self._add_child(
                 node,
-                self._table_label(kind, name),
+                self._table_label(kind, name, hits.get(name)),
                 NodeData(kind, name, data.conn_id, data.database),
                 expandable=True,
             )
+            if name in data.open:
+                child.expand()
         if data.kind == "group":
             title = group_title(data.name, len(shown), len(data.items))
             data.label = title
             node.set_label(title)
 
     def set_filter(self, text: str) -> int:
-        """Aplica el filtro incremental a todos los grupos de tablas; devuelve las coincidencias."""
-        self.filter_text = text.strip()
-        total = 0
+        """Aplica el buscador a todo lo cargado; devuelve las coincidencias.
+
+        Al empezar a buscar guarda la expansión; con texto expande solo los padres de coincidencias
+        y colapsa el resto; al vaciarlo restaura lo guardado.
+        """
+        text = text.strip()
+        if text and self._snapshot is None:
+            self._snapshot = [(n, n.is_expanded) for n in self._containers()]
+        self.filter_text = text
+        groups = self._groups()
+        self.search_total = sum(len(g.data.items) for g in groups)
+        self._used_mode = (
+            effective_mode((n for g in groups for n in g.data.items), text, self.search_mode)
+            if text
+            else "substring"
+        )
+        for group in groups:
+            self.render_group(group)
+        total = sum(len(g.children) for g in groups)
+        if text:
+            self._reveal(groups)
+        else:
+            self._restore()
+        self._cursor_match = -1
+        self._announce(total)
+        return total
+
+    def _containers(self) -> list[TreeNode[NodeData]]:
+        out: list[TreeNode[NodeData]] = []
         stack = list(self.root.children)
         while stack:
             node = stack.pop()
-            data = node.data
-            if data is not None and data.group in ("tables", "views", "collections"):
-                self.render_group(node)
-                total += len(node.children)
-            elif data is not None and data.kind in ("folder", "conn", "db", "schema"):
+            if node.data is not None and node.data.kind in CONTAINERS:
+                out.append(node)
                 stack.extend(node.children)
-        return total
+        return out
+
+    def _reveal(self, groups: list[TreeNode[NodeData]] | None = None) -> None:
+        """Expande el camino de cada coincidencia y colapsa los demás contenedores."""
+        keep: set[TreeNode[NodeData]] = set()
+        for group in groups if groups is not None else self._groups():
+            if group.children:
+                keep.add(group)
+                parent = group.parent
+                while parent is not None:
+                    keep.add(parent)
+                    parent = parent.parent
+        for node in self._containers():
+            if node in keep:
+                if not node.is_expanded:
+                    node.expand()
+            elif node.is_expanded and node.allow_expand:
+                node.collapse()
+
+    def _restore(self) -> None:
+        saved, self._snapshot = self._snapshot, None
+        self.autoload = False
+        for node, was in saved or []:
+            if node.parent is None or node.data is None:
+                continue
+            if was and not node.is_expanded:
+                node.expand()
+            elif not was and node.is_expanded:
+                node.collapse()
+
+    def _announce(self, total: int) -> None:
+        self.post_message(
+            self.FilterChanged(total, self.search_total, self._used_mode, self.filter_text)
+        )
+
+    def refilter(self) -> None:
+        """Repinta con el filtro vigente (tema nuevo o tablas recién cargadas)."""
+        if self.filter_text:
+            groups = self._groups()
+            self.search_total = sum(len(g.data.items) for g in groups)
+            for group in groups:
+                self.render_group(group)
+            self._reveal(groups)
+            self._announce(sum(len(g.children) for g in groups))
+
+    def match_nodes(self) -> list[TreeNode[NodeData]]:
+        """Tablas y vistas que coinciden, de arriba abajo."""
+        return [c for g in self._groups() for c in g.children] if self.filter_text else []
+
+    def step_match(self, delta: int) -> None:
+        """Mueve el cursor a la coincidencia anterior o siguiente (circular)."""
+        nodes = self.match_nodes()
+        if not nodes:
+            return
+        self._cursor_match = (self._cursor_match + delta) % len(nodes)
+        target = nodes[self._cursor_match]
+        self.call_after_refresh(lambda: self.move_cursor(target))
+
+    def current_match(self) -> TreeNode[NodeData] | None:
+        nodes = self.match_nodes()
+        return nodes[self._cursor_match] if 0 <= self._cursor_match < len(nodes) else None
+
+    def cycle_mode(self) -> None:
+        self.search_mode = next_mode(self.search_mode)
+        if self.filter_text:
+            self.set_filter(self.filter_text)
+            self.step_match(1)
+        else:
+            self._announce(0)
+
+    def close_search(self) -> None:
+        """Esc: limpia el buscador, restaura la expansión previa y devuelve el foco al árbol."""
+        box = self.app.query_one(TreeFilter)
+        box.value = ""
+        if self.filter_text:
+            self.set_filter("")
+        box.display = False
+        self.app.query_one(TreeSearchBar).display = False
+        self.focus()
 
     def fill_table(self, node: TreeNode[NodeData], schema: TableSchema, *, mongo: bool) -> int:
         """Crea `columns`, `keys` e `indexes` bajo una tabla; devuelve el número de columnas."""
@@ -397,10 +749,133 @@ class ConnectionTree(Tree[NodeData]):
 
     # --------------------------------------------------------- interacción
 
+    def on_key(self, event: events.Key) -> None:
+        """Modo normal: escribir con el foco en el árbol empieza la búsqueda (como DataGrip).
+        Modo vim: las letras navegan y la búsqueda solo se abre con `/` o `ctrl+f`."""
+        if vim_active(self):
+            self._vim_key(event)
+            return
+        self.vim_keys.reset()
+        char = event.character
+        if not (event.is_printable and char) or char.isspace() or char == "/":
+            return
+        box = self.app.query_one(TreeFilter)
+        event.stop()
+        event.prevent_default()
+        if box.display:  # la búsqueda ya está abierta pero el foco aún no pasó a la caja
+            box.value += char
+        else:
+            self.action_filter()
+            box.value = char
+        box.cursor_position = len(box.value)
+
+    # ------------------------------------------------------------ modo vim
+
+    def _vim_key(self, event: events.Key) -> None:
+        step = self.vim_keys.feed(token_of(event))
+        if step is not None and step[0] and not self._vim_run(*step):
+            return
+        event.stop()
+        event.prevent_default()
+
+    def _vim_run(self, name: str, count: int | None) -> bool:
+        """Ejecuta una orden vim del árbol; `False` si la tecla no es suya."""
+        times = count or 1
+        here = max(self.cursor_line, 0)
+        half = max(self.scrollable_content_region.height // 2, 1)
+        lines = {
+            "j": here + times,
+            "k": here - times,
+            "ctrl+d": here + half * times,
+            "ctrl+u": here - half * times,
+            "gg": times - 1,
+            "G": self.last_line if count is None else count - 1,
+        }
+        if name in lines:
+            if self.last_line >= 0:
+                self.move_cursor_to_line(max(0, min(lines[name], self.last_line)))
+        elif name == "h":
+            node = self.cursor_node
+            top = node is not None and node.parent is self.root
+            if not (top and not (node.is_expanded and node.allow_expand)):
+                self.action_collapse_node()
+        elif name == "l":
+            self.action_expand_node()
+        elif name == "o":
+            self.action_select_cursor()
+        elif name in ("n", "N"):
+            if not self.match_nodes():
+                self.app.notify(
+                    "Sin coincidencias que recorrer: / abre la búsqueda",
+                    severity="warning",
+                    timeout=2,
+                )
+            for _ in range(min(times, len(self.match_nodes()))):
+                self.step_from_cursor(1 if name == "n" else -1)
+        else:
+            return False
+        return True
+
+    def step_from_cursor(self, delta: int) -> None:
+        """Siguiente (o anterior) coincidencia respecto al cursor, circular como vim."""
+        nodes = self.match_nodes()
+        if not nodes:
+            return
+        here = self.cursor_line
+        after = [i for i, n in enumerate(nodes) if (n.line - here) * delta > 0]
+        if after:
+            index = after[0] if delta > 0 else after[-1]
+        else:
+            index = 0 if delta > 0 else len(nodes) - 1
+        self._cursor_match = index
+        self.move_cursor(nodes[index])
+
+    def confirm_search(self) -> None:
+        """Enter en el buscador (modo vim): vuelve al árbol con el filtro puesto, para `n`/`N`."""
+        node = self.current_match() or next(iter(self.match_nodes()), None)
+        self.focus()
+        if node is None:
+            self.app.notify("Sin coincidencias: esc limpia la búsqueda", severity="warning")
+        else:
+            self.move_cursor(node)
+
+    def on_blur(self, _event: events.Blur) -> None:
+        self.vim_keys.reset()
+
     def action_filter(self) -> None:
         box = self.app.query_one(TreeFilter)
         box.display = True
+        self.app.query_one(TreeSearchBar).display = True
         box.focus()
+        self._announce(len(self.match_nodes()))
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "close_search":
+            return bool(self.filter_text) or self.app.query_one(TreeFilter).display
+        return True
+
+    def render_label(self, node: TreeNode[NodeData], base_style: Any, style: Any) -> Text:
+        """Etiqueta recortada con `…` al ancho visible: el árbol no tiene barra horizontal."""
+        text = super().render_label(node, base_style, style)
+        lines = self._tree_lines_cached
+        if lines is None or not 0 <= node._line < len(lines) or lines[node._line].node is not node:
+            return text
+        room = self.scrollable_content_region.width - lines[node._line]._get_guide_width(
+            self.guide_depth, self.show_root
+        )
+        if room > 1 and text.cell_len > room:
+            text.truncate(room, overflow="ellipsis")
+        return text
+
+    def on_tree_node_highlighted(self, event: Tree.NodeHighlighted[NodeData]) -> None:
+        """Tooltip con el nombre completo cuando la etiqueta no cabe."""
+        plain = (
+            event.node.label.plain if isinstance(event.node.label, Text) else str(event.node.label)
+        )
+        self.tooltip = plain if len(plain) + 6 > self.scrollable_content_region.width else None
+
+    def action_close_search(self) -> None:
+        self.close_search()
 
     def action_expand_node(self) -> None:
         node = self.cursor_node

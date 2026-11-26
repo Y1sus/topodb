@@ -322,13 +322,21 @@ def test_borde_del_editor_y_barra_usan_el_color_del_ambiente(tmp_path):
         app = make_app(tmp_path, FakeFactory())
         async with app.run_test(size=SIZE) as pilot:
             ed = await open_conn(app, pilot, "prod")
+            ed.focus()
             await pilot.pause()
             tone = app.env_tone(*app._env_of(app.connection("prod"))).lower()
+            assert ed.styles.border_top[0] == "round"  # borde fino con el color del ambiente
             assert ed.styles.border_top[1].hex.lower() == tone
+            app.query_one("#tree").focus()
+            await settle(app, pilot)
+            assert ed.styles.border_top[1].hex.lower() != tone  # sin foco, borde neutro
+            ed.focus()
+            await pilot.pause()
             text, bg = app.status_text()
-            assert bg.lower() == "#ff0000" and "SOLO LECTURA" in text.plain
+            badge_bg = app.env_badge(*app._env_of(app.connection("prod")))[0].lower()
+            assert bg.lower() == badge_bg and "SOLO LECTURA" in text.plain
             tag = next(sp for sp in text.spans if text.plain[sp.start : sp.end] == " [production]")
             assert "bold" in str(tag.style) and tone not in str(tag.style).lower()
-            assert app.query_one("#status").styles.background.hex.lower() == "#ff0000"
+            assert app.query_one("#status").styles.background.hex.lower() == badge_bg
 
     run(go())

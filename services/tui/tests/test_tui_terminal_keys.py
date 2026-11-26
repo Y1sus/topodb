@@ -30,6 +30,24 @@ def test_ctrl_enter_y_shift_enter_en_ambos_formatos(sequence, esperada):
     assert key_of(sequence) == esperada
 
 
+@pytest.mark.parametrize(
+    ("sequence", "esperada"),
+    [
+        ("\x1b[27;3;82~", "alt+shift+r"),  # tmux en formato xterm: alt+R
+        ("\x1b[27;4;82~", "alt+shift+r"),
+        ("\x1b[82;3u", "alt+shift+r"),
+        ("\x1b[27;3;114~", "alt+r"),
+    ],
+)
+def test_alt_con_letra_mayuscula_se_lee_como_alt_shift(sequence, esperada):
+    assert key_of(sequence) == esperada
+
+
+def test_sin_alt_la_secuencia_con_mayuscula_no_se_toca():
+    assert terminal_keys.translate("\x1b[27;6;82~") == "\x1b[82;6u"
+    assert terminal_keys.translate("\x1b[82;5u") == "\x1b[82;5u"
+
+
 def test_translate_solo_toca_el_formato_modify_other_keys():
     assert terminal_keys.translate("\x1b[27;5;13~") == "\x1b[13;5u"
     assert terminal_keys.translate("\x1b[13;5u") == "\x1b[13;5u"

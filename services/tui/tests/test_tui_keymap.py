@@ -95,7 +95,7 @@ def test_la_accion_de_tabla_tambien_se_reasigna(tmp_path):
 
 def test_recarga_en_caliente_reasigna_tabla_y_refresca_la_barra(tmp_path):
     async def go():
-        data = {"copy_cell": ("y",), "execute_all": ("f10",)}
+        data = {"copy_cell": ("y",), "execute_all": ("f12",)}
         app = make_app(tmp_path, FakeFactory(), keymap_loader=lambda d, v: dict(data))
         async with app.run_test(size=SIZE) as pilot:
             data.update(copy_cell=("z",), execute_all=("f11",))
@@ -166,10 +166,10 @@ def test_conflicto_con_tecla_por_defecto_de_otra_accion_nombra_ambas(tmp_path):
 
 def test_mover_la_tecla_de_otra_accion_sobrescrita_no_es_conflicto(tmp_path):
     async def go():
-        app = app_with(tmp_path, {"execute": ("f6",), "execute_all": ("f10",)})
+        app = app_with(tmp_path, {"execute": ("f6",), "execute_all": ("f12",)})
         async with app.run_test(size=SIZE) as pilot:
             await pilot.pause()
-            assert app.keymap["execute"] == ("f6",) and app.keymap["execute_all"] == ("f10",)
+            assert app.keymap["execute"] == ("f6",) and app.keymap["execute_all"] == ("f12",)
             assert not notices(app, "error")
 
     run(go())
@@ -216,13 +216,13 @@ def test_la_ayuda_muestra_el_error_del_keymap(tmp_path):
 
 def test_la_barra_inferior_muestra_la_tecla_efectiva(tmp_path):
     async def go():
-        app = app_with(tmp_path, {"execute_all": ("f10",)})
+        app = app_with(tmp_path, {"execute_all": ("f12",)})
         async with app.run_test(size=SIZE) as pilot:
             await wait_for(
                 lambda: "execute_all" in {k.action for k in app.query("FooterKey")}, pilot
             )
             shown = {k.action: k.key_display for k in app.query("FooterKey")}
-            assert shown["execute_all"] == "f10"
+            assert shown["execute_all"] == "f12"
             assert shown["next_page"] == "f8"
 
     run(go())

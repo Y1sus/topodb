@@ -26,8 +26,18 @@ KEYMAP: dict[str, tuple[str, ...]] = {
     "cancel_run": ("escape",),
     "new_tab": ("ctrl+n",),
     "close_tab": ("ctrl+w",),
+    "prev_tab": ("ctrl+pageup",),
+    "next_tab": ("ctrl+pagedown",),
+    "notifications": ("f10",),
+    "next_mark": ("alt+n",),
+    "prev_mark": ("alt+p",),
+    "mark_detail": ("alt+i",),
     "toggle_sidebar": ("ctrl+b",),
-    "reconnect": ("ctrl+r",),
+    "focus_left": ("alt+h",),
+    "focus_down": ("alt+j",),
+    "focus_up": ("alt+k",),
+    "focus_right": ("alt+l",),
+    "reconnect": ("ctrl+r", "alt+shift+r"),
     "next_page": ("f8",),
     "export_csv": ("f2",),
     "export_json": ("f3",),
@@ -37,7 +47,9 @@ KEYMAP: dict[str, tuple[str, ...]] = {
     "explain_analyze": ("shift+f7",),
     "schema_diff": ("ctrl+shift+d",),
     "complete": ("ctrl+space", "ctrl+@"),
+    "toggle_editor_mode": ("alt+v",),
     "forget_password": ("ctrl+shift+f",),
+    "connections": ("alt+c",),
     "pick_database": ("f4",),
     "help": ("f1",),
     "quit": ("ctrl+q",),
@@ -48,6 +60,9 @@ KEYMAP: dict[str, tuple[str, ...]] = {
     "copy_cell": ("c",),
     "copy_row": ("C",),
     "sort_column": ("o",),
+    "submit_edits": ("ctrl+s",),
+    "revert_edits": ("ctrl+z",),
+    "set_null": ("ctrl+0", "alt+0"),
 }
 
 DESCRIPTIONS: dict[str, str] = {
@@ -56,7 +71,17 @@ DESCRIPTIONS: dict[str, str] = {
     "cancel_run": "Cancelar",
     "new_tab": "Nueva pestaña",
     "close_tab": "Cerrar pestaña",
+    "prev_tab": "Pestaña anterior",
+    "next_tab": "Pestaña siguiente",
+    "notifications": "Centro de notificaciones",
+    "next_mark": "Editor: ir a la siguiente sentencia con ✗ o ⚠",
+    "prev_mark": "Editor: ir a la sentencia anterior con ✗ o ⚠",
+    "mark_detail": "Editor: detalle de la marca de la línea",
     "toggle_sidebar": "Barra lateral",
+    "focus_left": "Foco: panel de la izquierda",
+    "focus_down": "Foco: panel de abajo",
+    "focus_up": "Foco: panel de arriba",
+    "focus_right": "Foco: panel de la derecha",
     "reconnect": "Reconectar",
     "next_page": "Página siguiente",
     "export_csv": "Exportar CSV",
@@ -67,7 +92,9 @@ DESCRIPTIONS: dict[str, str] = {
     "explain_analyze": "EXPLAIN ANALYZE (ejecuta)",
     "schema_diff": "Comparar esquemas",
     "complete": "Autocompletar",
+    "toggle_editor_mode": "Alternar editor vim/normal",
     "forget_password": "Olvidar contraseña guardada",
+    "connections": "Gestor de conexiones",
     "pick_database": "Elegir base de datos",
     "help": "Ayuda",
     "quit": "Salir",
@@ -78,6 +105,9 @@ DESCRIPTIONS: dict[str, str] = {
     "copy_cell": "Copiar celda",
     "copy_row": "Copiar fila",
     "sort_column": "Ordenar columna",
+    "submit_edits": "Datos: enviar cambios (editar celda: F2, Enter o doble clic)",
+    "revert_edits": "Datos: descartar cambios pendientes",
+    "set_null": "Datos: poner NULL en la celda que se edita",
 }
 
 FOOTER: frozenset[str] = frozenset(
@@ -85,7 +115,8 @@ FOOTER: frozenset[str] = frozenset(
 )
 TABLE_ACTIONS: tuple[str, ...] = ("copy_cell", "copy_row", "sort_column")
 DATA_ACTIONS: tuple[str, ...] = ("data_reload", "data_prev_page", "data_next_page")
-SOFT_ACTIONS: frozenset[str] = frozenset(TABLE_ACTIONS + DATA_ACTIONS)
+EDIT_ACTIONS: tuple[str, ...] = ("submit_edits", "revert_edits", "set_null")
+SOFT_ACTIONS: frozenset[str] = frozenset(TABLE_ACTIONS + DATA_ACTIONS + EDIT_ACTIONS)
 
 
 def make_bindings(

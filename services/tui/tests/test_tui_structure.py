@@ -13,6 +13,8 @@ ALLOWED_TDB = {
     "tdb_export",
     "tdb_schemadiff",
     "tdb_completion",
+    "tdb_importer",  # solo depende de contracts y config
+    "tdb_vimedit",  # motor puro del modo vim: sin Textual ni E/S
     "tdb_tui",
 }
 

@@ -24,41 +24,132 @@ from tdb_tui.keymap import TABLE_ACTIONS, make_bindings
 from tdb_tui.marks import LOOK, Mark, MarkBoard, MarkState, Target
 from tdb_tui.model import NULL_CELL, cell_text, display, editor_language, sort_key
 from tdb_tui.schema_tree import ConnectionTree, NodeData
-from tdb_tui.theme import text_area_theme
+from tdb_tui.theme import insert_theme, patch_sql_highlight, text_area_theme
 from tdb_tui.ui import muted
+from tdb_tui.vim_mode import VimBridge
+from tdb_tui.vim_nav import GridKeys, vim_active
 
 LOG_CHUNK = 50
+VIM_READ_ONLY = "Los resultados de una consulta son de solo lectura"
 
 
 MARK_COLUMNS = 3
 
 
 class SqlEditor(TextArea):
-    """Editor SQL o mongosh; clic derecho no mueve el cursor, copiar/cortar usan la app."""
+    """Editor SQL o mongosh; clic derecho no mueve el cursor, copiar/cortar usan la app.
+
+    `vim` es `None` en el modo normal; en modo vim, `VimBridge` gobierna las teclas.
+    """
 
     def __init__(self, text: str = "", conn_id: str | None = None, **kwargs: Any) -> None:
+        self.vim: VimBridge | None = None
+        self._visual_cursor: tuple[int, int] | None = None
         super().__init__(
             text, language="sql", show_line_numbers=True, tab_behavior="indent", **kwargs
         )
+        patch_sql_highlight(self)
         self.conn_id = conn_id
         self.marks = MarkBoard(text=text)
         self.target: Target | None = None
         self._line_count: int | None = None
         self.target_gen = 0
         self.target_timer: Any = None
+        self.saved_text = text
+        self._was_modified = False
+
+    @property
+    def modified(self) -> bool:
+        """El texto cambió desde que se creó la consola o se ejecutó por última vez."""
+        return self.text != self.saved_text
+
+    def mark_saved(self) -> None:
+        self.saved_text = self.text
+        self._sync_modified()
+
+    def _sync_modified(self) -> None:
+        now = self.modified
+        if now != self._was_modified:
+            self._was_modified = now
+            refresh = getattr(self.app, "refresh_tabs", None)
+            if callable(refresh):
+                refresh()
 
     def on_mount(self) -> None:
         self.apply_app_theme()
+        self.set_vim(getattr(self.app, "editor_mode", "normal") == "vim")
 
     def apply_app_theme(self) -> None:
-        """Resaltado Catppuccin (o el equivalente del tema) según el tema activo de la app."""
+        """Resaltado según el tema activo de la app; en modo vim, además, el cursor del modo:
+        bloque fijo en Normal y Visual, subrayado que parpadea en Insert."""
         try:
             current = self.app.current_theme
         except Exception:  # noqa: BLE001
             return
         theme = text_area_theme(current)
+        under = insert_theme(theme)
         self.register_theme(theme)
-        self.theme = theme.name
+        self.register_theme(under)
+        vim = self.vim
+        typing = vim is None or vim.mode.value in ("INSERT", "REPLACE")
+        self.theme = under.name if vim is not None and typing else theme.name
+        self.cursor_blink = typing
+        self._line_cache.clear()
+        self.refresh()
+
+    # ------------------------------------------------------------ modo vim
+
+    def set_vim(self, enabled: bool) -> None:
+        if enabled == (self.vim is not None):
+            return
+        if self.completer is not None:
+            self.completer.close()
+        if enabled:
+            self.vim = VimBridge(self)
+            self.vim.reset()
+        else:
+            if self.vim is not None:
+                self.vim.close()
+            self.vim = None
+            self._visual_cursor = None
+            self.apply_app_theme()
+
+    @property
+    def completion_blocked(self) -> bool:
+        """En modo vim las sugerencias solo existen en Insert."""
+        return self.vim is not None and self.vim.mode.value != "INSERT"
+
+    @property
+    def mouse_selecting(self) -> bool:
+        return bool(getattr(self, "_selecting", False))
+
+    def visual_cursor_moved(self, cursor: tuple[int, int] | None) -> bool:
+        moved, self._visual_cursor = cursor != self._visual_cursor, cursor
+        if moved:
+            self._line_cache.clear()
+        return moved
+
+    @property
+    def _draw_cursor(self) -> bool:
+        if self.vim is not None and self.vim.visual:
+            return False
+        return super()._draw_cursor
+
+    def _end_mouse_selection(self) -> None:
+        super()._end_mouse_selection()
+        if self.vim is not None:
+            self.vim.adopt()
+
+    async def _on_paste(self, event: events.Paste) -> None:
+        if self.vim is not None and self.vim.mode.value == "COMMAND":
+            event.stop()
+            event.prevent_default()
+            self.vim.paste_command(event.text)
+
+    def load_text(self, text: str) -> None:
+        super().load_text(text)
+        if self.vim is not None:
+            self.vim.reset()
 
     def set_engine(self, engine: Engine | None) -> None:
         """Resaltado según el motor de la conexión: JavaScript para MongoDB, SQL para el resto."""
@@ -71,6 +162,9 @@ class SqlEditor(TextArea):
         return getattr(self.app, "completion", None)
 
     async def _on_key(self, event: events.Key) -> None:
+        if self.vim is not None:
+            self.vim.handle_key(event)
+            return
         ctl = self.completer
         if ctl is not None and ctl.handle_key(self, event):
             event.stop()
@@ -102,6 +196,8 @@ class SqlEditor(TextArea):
 
     @on(TextArea.SelectionChanged)
     def _selection_moved(self) -> None:
+        if self.vim is not None:
+            self.vim.adopt()
         if self.completer is not None:
             self.completer.on_selection(self)
         self._ask_target()
@@ -109,12 +205,15 @@ class SqlEditor(TextArea):
     @on(TextArea.Changed)
     def _text_changed(self) -> None:
         """Corrige o descarta las marcas por la edición y oculta el resalte hasta reanalizar."""
+        if self.vim is not None:
+            self.vim.adopt()
         if self.marks.marks:
             self.marks.sync(self.text)
         else:
             self.marks.text = self.text
         self._shift_target()
         self._ask_target()
+        self._sync_modified()
 
     def _shift_target(self) -> None:
         """Mientras se escribe el resalte NO se apaga (parpadeaba): se desplaza con las líneas
@@ -156,6 +255,8 @@ class SqlEditor(TextArea):
     def render_line(self, y: int) -> Strip:
         """Línea base de Textual (con caché) más resalte, marca en el margen y tiempo al final."""
         strip = super().render_line(y)
+        if self.vim is not None and self.vim.visual and self.has_focus and self._theme:
+            strip = self.vim.paint_cursor(strip, y, self._theme.cursor_style or Style(reverse=True))
         if not self.marks.marks and self.target is None:
             return strip
         if not hasattr(self.app, "spin_glyph"):
@@ -355,6 +456,32 @@ class ResultsPanel(Vertical):
         self.source: tuple[str, str] | None = None
         self._written = 0
         self.busy = False
+        self.vim_keys = GridKeys()
+
+    def on_key(self, event: events.Key) -> None:
+        """Modo vim con el foco en la cuadrícula: moverse, copiar (`y`, `yy`) y ordenar (`s`)."""
+        table = self.table
+        if not (vim_active(self) and table.has_focus):
+            self.vim_keys.reset()
+            return
+        command = self.vim_keys.handle(table, event)
+        if not command:
+            return
+        if command == "y":
+            self.post_message(self.Request("copy_cell"))
+        elif command == "yy":
+            self.post_message(self.Request("copy_row"))
+        elif command == "s":
+            self.action_sort_column()
+        elif command == ":":
+            self.app.notify(
+                "La cuadrícula no tiene línea de comandos", severity="warning", timeout=3
+            )
+        else:
+            self.app.notify(VIM_READ_ONLY, severity="warning", timeout=3)
+
+    def on_descendant_blur(self, _event: events.DescendantBlur) -> None:
+        self.vim_keys.reset()
 
     def compose(self) -> ComposeResult:
         yield Static("Sin resultados", id="res-info", markup=False)
@@ -531,6 +658,12 @@ class StatusBar(Static):
     DEFAULT_CSS = """
     StatusBar { height: 1; padding: 0 1; background: $panel; color: $text; }
     """
+
+    def on_click(self, event: events.Click) -> None:
+        """Clic sobre la insignia de no leídos abre el centro de notificaciones."""
+        if event.x - 1 < getattr(self.app, "_badge_width", 0):  # el relleno izquierdo es 1
+            event.stop()
+            self.app.run_action("notifications")
 
     def show(self, text: Text, background: str | None, foreground: str | None = None) -> None:
         if foreground:

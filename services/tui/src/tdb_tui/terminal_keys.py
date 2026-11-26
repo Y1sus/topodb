@@ -12,13 +12,24 @@ from textual._xterm_parser import XTermParser
 MODIFY_OTHER_KEYS_ON = "\x1b[>4;2m"
 MODIFY_OTHER_KEYS_OFF = "\x1b[>4;0m"
 _XTERM_FORM = re.compile(r"\x1b\[27;(\d+);(\d+)~")
+_CSI_U_FORM = re.compile(r"\x1b\[(\d+);(\d+)u")
+_ALT, _SHIFT = 2, 1  # bits de (modificador - 1)
 _state = {"installed": False}
 
 
 def translate(sequence: str) -> str:
-    """`CSI 27;<mod>;<code> ~` pasa a `CSI <code>;<mod> u`; cualquier otra secuencia queda igual."""
-    match = _XTERM_FORM.fullmatch(sequence)
-    return sequence if match is None else f"\x1b[{match.group(2)};{match.group(1)}u"
+    """`CSI 27;<mod>;<code> ~` pasa a `CSI <code>;<mod> u`. Con alt, una letra mayúscula (tmux
+    manda `alt+R` por `alt+shift+r`) pasa a minúscula y suma shift. Lo demás queda igual."""
+    if match := _XTERM_FORM.fullmatch(sequence):
+        mod, code = int(match.group(1)), int(match.group(2))
+    elif match := _CSI_U_FORM.fullmatch(sequence):
+        code, mod = int(match.group(1)), int(match.group(2))
+    else:
+        return sequence
+    if ord("A") <= code <= ord("Z") and mod > 0 and (mod - 1) & _ALT:
+        code = ord(chr(code).lower())
+        mod = ((mod - 1) | _SHIFT) + 1
+    return f"\x1b[{code};{mod}u"
 
 
 def install() -> None:

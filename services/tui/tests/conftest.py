@@ -3,8 +3,11 @@
 from pathlib import Path
 
 import home_guard
+import pilot_guard
 import pytest
 from pytest_socket import disable_socket, enable_socket
+
+pilot_guard.install()
 
 
 @pytest.hookimpl(tryfirst=True)

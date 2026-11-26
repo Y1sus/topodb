@@ -185,6 +185,22 @@ def decision(action, reason=""):
     return SimpleNamespace(action=action, reason=reason)
 
 
+def test_reejecutar_sustituye_las_marcas_anteriores_sin_duplicarlas():
+    board = MarkBoard(text=SCRIPT)
+    first = RunMarks(board, SCRIPT)
+    first.show_plan(sts())
+    old = list(board.marks)
+    assert len(old) == 3
+    again = RunMarks(board, SCRIPT)
+    again.show_plan(sts())
+    assert len(board.marks) == 3 and not any(m.alive for m in old)
+    only = RunMarks(board, SCRIPT)
+    only.show_plan(sts()[1:2])  # re-ejecutar una sola conserva las marcas de las demás
+    starts = sorted(m.start for m in board.marks)
+    assert starts == [s.start for s in sts()]
+    assert [m.alive for m in again.marks] == [True, False, True]
+
+
 def test_estados_por_sentencia_en_un_script_de_3():
     board = MarkBoard(text=SCRIPT)
     rm = RunMarks(board, SCRIPT)
@@ -401,7 +417,7 @@ def test_el_spinner_da_la_vuelta():
 
 @pytest.mark.parametrize("name", T.CATPPUCCIN)
 def test_contraste_de_marcas_y_tiempo_atenuado_sobre_editor_y_resalte(name):
-    th = BUILTIN_THEMES[name]
+    th = T.canonical_theme(BUILTIN_THEMES[name])
     pal = T.palette_of(th)
     variables = T.tdb_variables(th)
     bgs = (
@@ -418,7 +434,7 @@ def test_contraste_de_marcas_y_tiempo_atenuado_sobre_editor_y_resalte(name):
 
 @pytest.mark.parametrize("name", T.CATPPUCCIN)
 def test_el_resalte_es_sutil_y_distinto_de_la_superficie(name):
-    pal = T.palette_of(BUILTIN_THEMES[name])
+    pal = T.palette_of(T.canonical_theme(BUILTIN_THEMES[name]))
     bg = T.statement_bg(pal)
     assert bg.hex6 != pal.surface.hex6
     assert T.contrast(pal.text, bg) >= 4.5

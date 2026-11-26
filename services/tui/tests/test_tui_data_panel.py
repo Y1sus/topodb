@@ -419,7 +419,7 @@ def test_cerrar_con_ctrl_w_y_con_la_x_y_ocultar_el_panel(tmp_path):
 def test_clic_en_una_pestana_la_activa_y_el_panel_se_oculta_y_muestra(tmp_path):
     async def go():
         app = mk(tmp_path)
-        async with app.run_test(size=SIZE) as pilot:
+        async with app.run_test(size=(200, 40)) as pilot:
             tree = await ready(app, pilot)
             await dbl(app, pilot, tree, "users")
             await dbl(app, pilot, tree, "orders")
@@ -569,6 +569,11 @@ def test_menu_de_celdas_copia_y_navega_paginas(tmp_path):
             assert isinstance(app.screen, ContextMenu)
             keys = [i.key for i in app.screen.items if not i.separator]
             assert keys == [
+                "edit_cell",
+                "set_null",
+                "revert_cell",
+                "delete_row",
+                "dup_row",
                 "copy_cell",
                 "copy_row",
                 "copy_column",

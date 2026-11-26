@@ -8,10 +8,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pilot_guard
 from fake_session import FakeFactory
 from tdb_history import HistoryStore
 from tdb_tui.app import TdbApp
 from tdb_tui.clipboard import Clipboard
+
+pilot_guard.install()
 
 CONNECTIONS = """
 schema_version = 4

@@ -6,9 +6,11 @@ import asyncio
 import contextlib
 import os
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from contextlib import suppress
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -51,10 +53,15 @@ from textual.notifications import Notification, Notify
 from textual.screen import Screen
 from textual.timer import Timer
 from textual.widgets import Footer, Static, TabbedContent, TabPane, Tree
+from textual.widgets._tabbed_content import ContentTab
+from textual.widgets._tabs import Underline
+from textual.widgets._toast import ToastRack
 
+from tdb_tui import notifications as notes
 from tdb_tui import toasts
 from tdb_tui.autocomplete import CompletionController, CompletionPopup
 from tdb_tui.clipboard import Clipboard
+from tdb_tui.conn_ops import ConnOps
 from tdb_tui.context_bar import BarInfo, ContextBar
 from tdb_tui.data_model import DEFAULT_PAGE_SIZE
 from tdb_tui.data_panel import DataPanel
@@ -74,6 +81,7 @@ from tdb_tui.history_screen import PAGE as HISTORY_PAGE
 from tdb_tui.history_screen import HistoryScreen
 from tdb_tui.keymap import (
     DATA_ACTIONS,
+    EDIT_ACTIONS,
     KEYMAP,
     TABLE_ACTIONS,
     Loader,
@@ -90,6 +98,7 @@ from tdb_tui.layout import (
     PaneLayout,
     Splitter,
     WorkRow,
+    focus_skipping_bars,
 )
 from tdb_tui.layout import (
     state_dir as default_state_dir,
@@ -101,18 +110,22 @@ from tdb_tui.menu import (
     MenuItem,
     editor_items,
     flatten,
+    hide_tree_items,
     results_items,
     tree_items,
 )
 from tdb_tui.model import (
-    DEFAULT_COLOR,
     env_color,
     is_mongo,
     is_production,
     select_100,
     tab_title,
 )
-from tdb_tui.schema_tree import TreeFilter
+from tdb_tui.notifications import Notice
+from tdb_tui.notifications_screen import NotificationsScreen
+from tdb_tui.panel_focus import PanelFocus
+from tdb_tui.restore import SessionRestore
+from tdb_tui.schema_tree import TreeFilter, TreeSearchBar
 from tdb_tui.screens import (
     BlockedModal,
     ChoiceModal,
@@ -120,13 +133,17 @@ from tdb_tui.screens import (
     HelpModal,
     PasswordModal,
 )
+from tdb_tui.sidebar import Sidebar, SideRail
 from tdb_tui.styles import APP_CSS
+from tdb_tui.tab_label import TabInfo, engine_tag, tab_label
 from tdb_tui.table_actions import RunSink, TableActions, only_select
+from tdb_tui.table_edits import TableEdits
 from tdb_tui.theme import (
     DEFAULT_THEME,
     Palette,
     ThemeState,
     badge_text,
+    canonical_theme,
     env_badge,
     env_role,
     env_text,
@@ -137,6 +154,8 @@ from tdb_tui.theme import (
     tdb_variables,
 )
 from tdb_tui.theme_screen import ThemeModal
+from tdb_tui.ui import muted as muted_style
+from tdb_tui.vim_actions import VimActions
 from tdb_tui.widgets import (
     ConnectionTree,
     NodeData,
@@ -147,7 +166,7 @@ from tdb_tui.widgets import (
 
 PAGE_SIZE = 200
 TICK = 0.1
-GLOBAL_ACTIONS = tuple(a for a in KEYMAP if a not in TABLE_ACTIONS + DATA_ACTIONS)
+GLOBAL_ACTIONS = tuple(a for a in KEYMAP if a not in TABLE_ACTIONS + DATA_ACTIONS + EDIT_ACTIONS)
 FAIL_LABEL = {
     OnFailure.STOP: "parar",
     OnFailure.CONTINUE: "continuar",
@@ -161,13 +180,6 @@ class ResolveError(Exception):
 
 
 NO_DIFF_MONGO = "Comparar esquemas no aplica a MongoDB"
-
-
-@dataclass(frozen=True)
-class Notice:
-    message: str
-    severity: str
-    title: str = ""
 
 
 class SessionEventMsg(Message):
@@ -227,7 +239,16 @@ def default_loader(directory: Path) -> tuple[Config, dict[str, Policy]]:
     return load_dir(directory)
 
 
-class TdbApp(ExecFeedback, TableActions, App):
+class TdbApp(
+    ConnOps,
+    ExecFeedback,
+    TableActions,
+    TableEdits,
+    SessionRestore,
+    PanelFocus,
+    VimActions,
+    App,
+):
     TITLE = "topodb"
     ENABLE_COMMAND_PALETTE = True
     BINDINGS = make_bindings(GLOBAL_ACTIONS)
@@ -246,6 +267,8 @@ class TdbApp(ExecFeedback, TableActions, App):
         page_size: int = PAGE_SIZE,
         history_store: Any = _DEFAULT,
         forget_password: Callable[[Connection], Any] | None = None,
+        store_password: Callable[[str, str], Any] | None = None,
+        connection_tester: Callable[..., Any] | None = None,
         theme_env: Mapping[str, str] | None = None,
         state_dir: Path | None = None,
     ) -> None:
@@ -255,9 +278,12 @@ class TdbApp(ExecFeedback, TableActions, App):
         self._theme_env = os.environ if theme_env is None else theme_env
         self.theme_state = ThemeState()
         self.icon_mode = "unicode"
+        for builtin in list(self.available_themes.values()):
+            self.register_theme(canonical_theme(builtin))
         self.theme = DEFAULT_THEME
         self._history_opt = history_store
         self._forget = forget_password
+        self.init_conn_ops(store_password, connection_tester)
         self.history_store: HistoryStore | None = None
         self.export_state: ExportState | None = None
         self.completion: CompletionController | None = None
@@ -274,6 +300,7 @@ class TdbApp(ExecFeedback, TableActions, App):
         self.keymap_error: str | None = None
         self.page_size = page_size
         self.notifications_log: list[Notice] = []
+        self._badge_width = 0
         self.config = Config()
         self.policies: dict[str, Policy] = {}
         self.config_error: ConfigError | OSError | None = None
@@ -305,10 +332,11 @@ class TdbApp(ExecFeedback, TableActions, App):
             lambda fn, ok, err: (self._bg(fn, ok, err, name="meta"), self.poke()),
             lambda delay, cb: self.set_timer(delay, cb),
         )
-        self._tab_sig: dict[str, tuple[str, str | None, bool]] = {}
+        self._tab_sig: dict[str, tuple[TabInfo, bool]] = {}
         self._tab_glyph: dict[str, str] = {}
         self._toast_last: dict[tuple[str, str, str], tuple[int, Notification]] = {}
         self.init_feedback()
+        self.init_restore()
 
     def notify(  # type: ignore[override]
         self,
@@ -320,15 +348,23 @@ class TdbApp(ExecFeedback, TableActions, App):
         markup: bool = False,
         routine: bool = False,
     ) -> None:
-        """Siempre al registro; `routine` (estado rutinario) no abre aviso emergente."""
-        self.notifications_log.append(Notice(message, severity, title))
-        if routine:
+        """Siempre al registro (últimas 200); el aviso emergente sigue el modo de `theme.toml`.
+
+        `routine` es estado rutinario (nace leído y no sale emergente en `normal`). El aviso es de
+        una línea recortada; el texto completo queda en el centro de notificaciones.
+        """
+        conn = self.connection(self.current_conn)
+        note = Notice(message, severity, title, conn=conn.name if conn else "", read=routine)
+        notes.record(self.notifications_log, note)
+        if threading.get_ident() == getattr(self, "_thread_id", None):
+            self.refresh_bar()
+        cfg = self.theme_state.notifications
+        if not toasts.should_toast(cfg.mode, severity, routine, cfg.toast):
             return
         super().notify(
-            message,
-            title=title,
+            notes.toast_text(note),
             severity=severity,  # type: ignore[arg-type]
-            timeout=toasts.timeout_for(severity, timeout),
+            timeout=toasts.timeout_for(severity, timeout, cfg.timeout_of(severity)),
             markup=False,
         )
 
@@ -354,7 +390,26 @@ class TdbApp(ExecFeedback, TableActions, App):
         self._notifications.add(note)
         while len(self._notifications) > toasts.MAX_VISIBLE:
             del self._notifications[toasts.pick_victim(list(self._notifications))]
+        self._place_toasts()
         self._refresh_notifications()
+
+    def _place_toasts(self) -> None:
+        """Coloca el contenedor de avisos en la esquina de `[notifications] position`."""
+        dock, horizontal, vertical, top, bottom = toasts.rack_layout(
+            self.theme_state.notifications.position
+        )
+        with contextlib.suppress(Exception):
+            rack = self.screen.get_child_by_type(ToastRack)
+            rack.styles.dock = dock  # type: ignore[assignment]
+            rack.styles.align_horizontal = horizontal  # type: ignore[assignment]
+            rack.styles.align_vertical = vertical  # type: ignore[assignment]
+            rack.styles.margin = (top, 0, bottom, 0)
+
+    def action_focus_next(self) -> None:
+        focus_skipping_bars(self.screen)
+
+    def action_focus_previous(self) -> None:
+        focus_skipping_bars(self.screen, forward=False)
 
     def push_screen(self, screen: Any, callback: Any = None, wait_for_dismiss: bool = False) -> Any:
         """Cierra el popup de autocompletado antes de cualquier pantalla modal."""
@@ -376,9 +431,13 @@ class TdbApp(ExecFeedback, TableActions, App):
 
     def compose(self) -> ComposeResult:
         with MainRow(id="main"):
-            with Vertical(id="sidebar"):
+            yield SideRail(id="side-rail")
+            with Sidebar(id="sidebar"):
                 yield Static(id="notice", markup=False)
-                yield TreeFilter(id="tree-filter", placeholder="filtrar tablas…")
+                yield TreeFilter(
+                    id="tree-filter", placeholder="buscar tablas…", select_on_focus=False
+                )
+                yield TreeSearchBar(id="tree-search")
                 yield ConnectionTree(id="tree")
             yield Splitter(KIND_SIDE, vertical=True, id="split-side")
             with Vertical(id="center"):
@@ -397,7 +456,7 @@ class TdbApp(ExecFeedback, TableActions, App):
         yield Footer()
         yield CompletionPopup(id="completion")
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self.completion = CompletionController(self, self.query_one(CompletionPopup))
         self._open_history()
         self.theme_changed_signal.subscribe(self, self._theme_changed)
@@ -405,8 +464,13 @@ class TdbApp(ExecFeedback, TableActions, App):
         self.load_config()
         self.load_keymap()
         self.refresh_status()
-        self.query_one(ConnectionTree).focus()
-        self.data_panel.tone = self._tab_tone
+        self.show_sidebar(not self.pane_layout.state.sidebar_hidden)
+        self.start_panel_focus()
+        self.focus_home()
+        self.data_panel.tone, self.data_panel.meta = self._tab_tone, self._tab_meta
+        await self.restore_state()
+        self.refresh_panels()
+        self.start_state_timer()
         self.call_after_refresh(self.pane_layout.apply)
         if self.pane_layout.load_error:
             self.notify(
@@ -426,6 +490,7 @@ class TdbApp(ExecFeedback, TableActions, App):
 
     def action_reset_layout(self) -> None:
         self.pane_layout.reset()
+        self.show_sidebar(True)
         self.notify("Diseño restablecido")
 
     def _open_history(self) -> None:
@@ -440,17 +505,24 @@ class TdbApp(ExecFeedback, TableActions, App):
                 f"Historial desactivado: {describe_error(exc)}", severity="warning", timeout=10
             )
 
+    def main_query(self, *selector: Any) -> Any:
+        """`query_one` sobre la pantalla base: sigue funcionando con un modal arriba."""
+        stack = self.screen_stack
+        if not stack:
+            raise NoMatches("sin pantalla base")
+        return stack[0].query_one(*selector)
+
     @property
     def ctree(self) -> ConnectionTree:
-        return self.query_one(ConnectionTree)
+        return self.main_query(ConnectionTree)
 
     @property
     def results(self) -> ResultsPanel:
-        return self.query_one(ResultsPanel)
+        return self.main_query(ResultsPanel)
 
     @property
     def editors(self) -> TabbedContent:
-        return self.query_one("#editors", TabbedContent)
+        return self.main_query("#editors", TabbedContent)
 
     def active_editor(self) -> SqlEditor | None:
         try:
@@ -465,7 +537,8 @@ class TdbApp(ExecFeedback, TableActions, App):
     # ---------------------------------------------------------------- config
 
     def load_config(self, announce: bool = False) -> bool:
-        notice = self.query_one("#notice", Static)
+        notice = self.main_query("#notice", Static)
+        self.stamp_fingerprints()
         try:
             cfg, pols = self._loader(self.config_path)
         except ConfigError as exc:
@@ -498,8 +571,9 @@ class TdbApp(ExecFeedback, TableActions, App):
         if not cfg.connections:
             notice.update(
                 f"Sin conexiones en {self.config_path}\n\n"
-                "Crea connections.toml y policies.toml (ver README del servicio tui) "
-                "y usa ctrl+p > Recargar configuración."
+                "Crea la primera con alt+c (gestor de conexiones) o ctrl+p > Nueva conexión; "
+                "se guarda en connections.toml. También puedes importar de DataGrip desde ese "
+                "gestor o con topodb-import."
             )
             notice.display = True
         else:
@@ -512,6 +586,7 @@ class TdbApp(ExecFeedback, TableActions, App):
             self.notify(
                 f"Configuración recargada: {len(cfg.connections)} conexiones, {len(pols)} políticas"
             )
+        self._refresh_manager()
         return True
 
     def load_keymap(self, announce: bool = False) -> bool:
@@ -569,12 +644,13 @@ class TdbApp(ExecFeedback, TableActions, App):
         """Color de texto del ambiente, ajustado al tema activo para tener 4.5:1 de contraste."""
         if self.current_theme.ansi:
             return env_color(env, policy)
-        return env_text(*self._env_raw(env, policy), self.palette)
+        return env_text(*self._env_raw(env, policy), self.palette, self.theme_state.harmonize)
 
     def env_badge(self, env: Environment | None, policy: Policy | None) -> tuple[str, str]:
         """(fondo, texto) de una insignia del ambiente en el tema activo."""
         raw, role = self._env_raw(env, policy)
-        return env_badge(raw, role, self.palette)
+        harmonize = self.theme_state.harmonize and not self.current_theme.ansi
+        return env_badge(raw, role, self.palette, harmonize)
 
     def badge_text(self, background: str) -> str:
         return badge_text(background, self.palette)
@@ -589,10 +665,24 @@ class TdbApp(ExecFeedback, TableActions, App):
     def load_theme(self, announce: bool = False) -> bool:
         """Aplica `theme.toml` (o el tema de fábrica) y el modo de iconos; un error se notifica."""
         state = read_theme_file(self.config_path, self.available_themes, self._theme_env)
+        retone = announce and state.harmonize != self.theme_state.harmonize
         self.theme_state = state
         self.icon_mode = state.icons
+        if announce:
+            self.call_after_refresh(self.refresh_panels)
         if self.theme != state.theme:
             self.theme = state.theme
+        if retone:
+            self._theme_changed(None)
+        if state.ok or not announce:  # una recarga con el archivo roto no cambia el modo en uso
+            self.apply_editor_mode(state.editor_mode)
+        if state.restore_unknown:
+            self.notify(
+                "theme.toml inválido: no se sabe si quieres restaurar la sesión, así que no se "
+                "restaura ni se guarda session.toml",
+                severity="warning",
+                timeout=10,
+            )
         if state.error:
             self.notify(
                 f"Tema inválido, se usa {state.theme}: {state.error}", severity="error", timeout=10
@@ -725,6 +815,11 @@ class TdbApp(ExecFeedback, TableActions, App):
 
     def _make_prompt(self, conn: Connection) -> Callable[[], PasswordAnswer]:
         def prompt() -> PasswordAnswer:
+            pending = self._pending_pw.pop(conn.id, None)
+            if (
+                pending is not None
+            ):  # tecleada en el formulario: «Recordar» la guarda al conectar bien
+                return PasswordAnswer(pending, True)
             answer = self.call_from_thread(self._ask_password, conn.name)
             if answer is None:
                 raise PasswordCancelled("contraseña cancelada")
@@ -763,11 +858,14 @@ class TdbApp(ExecFeedback, TableActions, App):
         self.refresh_status()
         self.apply_env_style()
         self.notify(f"Conectado a {conn.name}")
+        self.apply_saved_database(conn.id, session)
         self._load_databases(conn.id)
         self.focus_editor()
+        self.connect_done(conn.id, True)
 
     def _connect_failed(self, conn: Connection, exc: BaseException) -> None:
         self.connecting.discard(conn.id)
+        self.connect_done(conn.id, False)
         self.ctree.set_conn_state(conn.id, connected=False)
         self.refresh_status()
         cancelled = any(isinstance(e, ConnectCancelled | PasswordCancelled) for e in _chain(exc))
@@ -819,6 +917,24 @@ class TdbApp(ExecFeedback, TableActions, App):
         return self.sessions.get(conn_id) if conn_id else None
 
     def status_text(self) -> tuple[Text, str | None]:
+        """Barra de estado con la insignia de no leídos al inicio (roja si hay errores)."""
+        text, bg = self._status_core()
+        count, errors = notes.unread(self.notifications_log)
+        self._badge_width = 0
+        if not count:
+            return text, bg
+        mark = f"{self.icon('inbox')} {count}"
+        style = (
+            "bold reverse" if bg else (f"bold {self.rich_color('tdb-bad')}" if errors else "bold")
+        )
+        out = Text(no_wrap=True, overflow="ellipsis")
+        out.append(mark, style=style)
+        out.append(" | ")
+        out.append_text(text)
+        self._badge_width = len(mark) + 1
+        return out, bg
+
+    def _status_core(self) -> tuple[Text, str | None]:
         ed = self.active_editor()
         conn_id = (ed.conn_id if ed else None) or self.current_conn
         conn = self.connection(conn_id)
@@ -898,12 +1014,15 @@ class TdbApp(ExecFeedback, TableActions, App):
             return
         ed = self.active_editor()
         conn = self.connection((ed.conn_id if ed else None) or self.current_conn)
+        mode = ed.vim.label if ed is not None and ed.vim is not None else ""
         if conn is None:
-            bar.show(BarInfo(muted=self.rich_color("tdb-muted") or "dim"))
+            bar.show(BarInfo(muted=self.rich_color("tdb-muted") or "dim", mode=mode))
             return
         env, policy = self._env_of(conn)
         badge_bg, badge_fg = self.env_badge(env, policy)
         session = self.sessions.get(conn.id)
+        with suppress(Exception):  # el árbol puede no estar montado aún
+            self.query_one(ConnectionTree).mark_in_use(conn.id, self.database_of(conn.id))
         read_only = bool(policy is not None and policy.read_only) or bool(
             session is not None and session.read_only
         )
@@ -917,16 +1036,19 @@ class TdbApp(ExecFeedback, TableActions, App):
                 database=self.database_of(conn.id),
                 connected=session is not None,
                 read_only=read_only,
+                mode=mode,
             )
         )
 
     def refresh_tabs(self) -> None:
-        """Títulos `Consulta N [conexión]` coloreados con el ambiente de cada editor."""
+        """Etiqueta de cada editor: icono, título, modificada, ambiente, motor y cierre."""
         try:
             tabs = self.editors
             panes = list(tabs.query(TabPane))
         except Exception:  # noqa: BLE001
             return
+        close, quiet = self.icon("close") or "x", muted_style(self)
+        active_tone: str | None = None
         for pane in panes:
             if not pane.id or not pane.id.startswith("tab-"):
                 continue
@@ -938,48 +1060,76 @@ class TdbApp(ExecFeedback, TableActions, App):
                 tab = tabs.get_tab(pane.id)
             if tab is None:
                 continue
-            title = tab_title(int(pane.id[4:]), conn)
             env, policy = self._env_of(conn)
             run = self.run_state
             spin = (
                 self.spin_glyph() if run is not None and ed is not None and run.owner is ed else ""
             )
-            tone = self.env_tone(env, policy) if conn else None
-            sig = (title, tone, bool(spin))
-            shown = f"{title} {spin}" if spin else title
-            color = tone or DEFAULT_COLOR
+            info = TabInfo(
+                tab_title(int(pane.id[4:]), conn),
+                self.icon("console"),
+                engine_tag(conn.engine) if conn else "",
+                conn.environment if conn else "",
+                self.env_badge(env, policy) if conn else None,
+                bool(ed is not None and ed.modified),
+                spin,
+            )
+            if pane.id == tabs.active:
+                active_tone = self.env_tone(env, policy) if conn else None
+            sig = (replace(info, spin=""), bool(spin))
+            label = tab_label(info, close, quiet, lead=" ", trail=" ")
             if self._tab_sig.get(pane.id) == sig:
                 if spin and self._tab_glyph.get(pane.id) != spin:
                     # solo cambia el cuadro del spinner: sin `Relabelled`, que reanima el subrayado
                     self._tab_glyph[pane.id] = spin
-                    Static.update(
-                        tab, Text(shown, style=f"bold underline {color}") if conn else shown
-                    )
+                    Static.update(tab, label)
                 continue
             self._tab_sig[pane.id] = sig
             self._tab_glyph[pane.id] = spin
-            if conn is None:
-                tab.label = shown
-                tab.styles.clear_rule("color")
-                tab.styles.clear_rule("text_style")
-                continue
-            tab.label = Text(shown, style=f"bold underline {color}")
-            tab.styles.color = color
-            tab.styles.text_style = "bold underline"
+            tab.label = label
+        self._paint_underline(active_tone)
+
+    def _paint_underline(self, tone: str | None) -> None:
+        """Subrayado de la pestaña activa con el color del ambiente (primario sin conexión)."""
+        with contextlib.suppress(Exception):
+            underline = self.editors.query_one(Underline)
+            inline = underline._component_styles["underline--bar"].inline
+            if tone:
+                inline.color = tone
+            else:
+                inline.clear_rule("color")
+            underline._rich_style_cache.clear()
+            underline.refresh()
+
+    def on_click(self, event: events.Click) -> None:
+        """Clic en la × de una pestaña de editor: la cierra (la de esa pestaña, no la activa)."""
+        tab = event.widget
+        if not isinstance(tab, ContentTab) or not tab.id:
+            return
+        pane_id = ContentTab.sans_prefix(tab.id)
+        if event.screen_x >= tab.region.right - 3 and pane_id.startswith("tab-"):
+            event.stop()
+            self.run_worker(self.close_editor_pane(pane_id), exit_on_error=False)
 
     def apply_env_style(self) -> None:
+        """Con el foco en el panel del editor, borde y cabecera toman el color del ambiente."""
         ed = self.active_editor()
         if ed is None:
             return
         conn = self.connection(ed.conn_id)
-        if conn is None:
-            ed.styles.clear_rule("border")
+        if conn is None or self.focused_panel() != "editor":
+            for side in ("top", "right", "bottom", "left"):
+                ed.styles.clear_rule(f"border_{side}")
+            ed.styles.clear_rule("border_title_color")
             return
         env = next((e for e in self.config.environments if e.name == conn.environment), None)
         policy = self.policies.get(env.policy) if env else None
-        ed.styles.border = ("round", self.env_tone(env, policy))
+        tone = self.env_tone(env, policy)
+        ed.styles.border = ("round", tone)
+        ed.styles.border_title_color = tone
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
+        self.refresh_panels()
         if event.tabbed_content.id == "editors":
             self.refresh_status()
             self.apply_env_style()
@@ -1001,6 +1151,7 @@ class TdbApp(ExecFeedback, TableActions, App):
         self.editors.active = f"tab-{n}"
         editor.focus()
         self.focus_editor(editor)
+        self.refresh_panels()
         self.refresh_status()
         self.apply_env_style()
         return editor
@@ -1011,20 +1162,69 @@ class TdbApp(ExecFeedback, TableActions, App):
             self.close_data_tab()
             return
         active = self.editors.active
-        if not active:
-            return
-        await self.editors.remove_pane(active)
+        if active:
+            await self.close_editor_pane(active)
+
+    async def close_editor_pane(self, pane_id: str) -> None:
+        await self.editors.remove_pane(pane_id)
         if self.editors.tab_count == 0:
             await self.action_new_tab()
         else:
-            self.notify("Pestaña cerrada")
+            self.notify("Pestaña cerrada", routine=True)
+
+    def action_next_tab(self) -> None:
+        self._cycle_tabs(1)
+
+    def action_prev_tab(self) -> None:
+        self._cycle_tabs(-1)
+
+    def _cycle_tabs(self, step: int) -> None:
+        """Siguiente o anterior pestaña (circular) del panel con foco: datos, resultados y
+        mensajes, o las del editor."""
+        focused = self.focused
+        panel = self.data_panel
+        if focused is not None and panel in focused.ancestors_with_self and panel.tabs:
+            panel.activate((panel.active + step) % len(panel.tabs))
+            return
+        if focused is not None and self.results in focused.ancestors_with_self:
+            tabs = self.results.query_one("#res-tabs", TabbedContent)
+            tabs.active = "res-pane" if tabs.active == "msg-pane" else "msg-pane"
+            self.focus_panel("results")
+            return
+        ids = [p.id for p in self.editors.query(TabPane) if p.id]
+        active = self.editors.active
+        if len(ids) > 1 and active in ids:
+            self.editors.active = ids[(ids.index(active) + step) % len(ids)]
+            self.focus_editor()
 
     def action_toggle_sidebar(self) -> None:
-        side = self.query_one("#sidebar")
-        side.display = not side.display
-        self.query_one("#split-side").display = side.display
+        """Oculta o muestra el árbol. Al ocultarlo, el foco que estaba en él pasa al editor; al
+        mostrarlo, vuelve al árbol."""
+        show = not self.sidebar_visible
+        focused = self._base_focus()
+        stranded = focused is None or any(
+            node.id in ("sidebar", "split-side", "side-rail")
+            for node in focused.ancestors_with_self
+        )
+        if not show:
+            self.pane_layout.set_sidebar_hidden(True)
+            self.show_sidebar(False)
+            if stranded and len(self.screen_stack) <= 1:
+                self.focus_visible_editor()
+        else:
+            self.show_sidebar(True)
+            self.pane_layout.set_sidebar_hidden(False)
+            if len(self.screen_stack) <= 1:
+                self.ctree.focus()
         self.call_after_refresh(self.pane_layout.apply)
-        self.notify("Barra lateral " + ("visible" if side.display else "oculta"), timeout=2)
+        self.notify("Barra lateral " + ("visible" if show else "oculta"), timeout=2)
+
+    def action_notifications(self) -> None:
+        if isinstance(self.screen, NotificationsScreen):
+            return
+        self.push_screen(
+            NotificationsScreen(self.notifications_log, self.copy_to_clipboard, self.refresh_bar)
+        )
 
     def action_help(self) -> None:
         self.push_screen(HelpModal(self.keymap, self.keymap_error))
@@ -1049,6 +1249,9 @@ class TdbApp(ExecFeedback, TableActions, App):
     def _execute(self, all_: bool, request: Request | None = None) -> None:
         ed = self.active_editor()
         session = self.sessions.get(ed.conn_id) if ed and ed.conn_id else None
+        if ed is not None and session is None and ed.conn_id and self.connection(ed.conn_id):
+            self.after_connect(ed.conn_id, lambda: self._execute_connected(ed, all_))
+            return
         if ed is None or session is None:
             self.notify(
                 "No hay sesión para este editor: abre una conexión en el árbol (Enter)",
@@ -1067,6 +1270,13 @@ class TdbApp(ExecFeedback, TableActions, App):
             request = self._request(ed, all_)
         self._launch(ed.conn_id, session, request=request, owner=ed)
 
+    def _execute_connected(self, ed: SqlEditor, all_: bool) -> None:
+        """La consola restaurada conectó al pedir ejecutar: sigue con lo que se pidió."""
+        if self.active_editor() is ed:
+            self._execute(all_)
+        else:
+            self.notify("Conectado: ejecuta de nuevo desde la consola", severity="warning")
+
     def _launch(
         self,
         conn_id: str,
@@ -1079,6 +1289,8 @@ class TdbApp(ExecFeedback, TableActions, App):
     ) -> None:
         """Plan, guardia, confirmación y run en un worker; `sink` desvía el resultado."""
         run = self.run_state = RunState(conn_id, started=self.now(), sink=sink, owner=owner)
+        if owner is not None and sink is None:
+            owner.mark_saved()
         if owner is not None and sink is None and request is not None:
             owner.target = None
             if request.script == owner.text:
@@ -1290,7 +1502,8 @@ class TdbApp(ExecFeedback, TableActions, App):
         if yes:
             self.reconnect(conn_id)
         else:
-            self.notify("Sin reconectar: usa ctrl+r cuando quieras", severity="warning")
+            key = "alt+shift+r" if self.editor_mode == "vim" else "ctrl+r"
+            self.notify(f"Sin reconectar: usa {key} cuando quieras", severity="warning")
 
     def _on_finished(self, run: RunState, ev: StatementFinished) -> None:
         run.index, run.total, run.dirty = ev.index + 1, ev.total, True
@@ -1305,6 +1518,8 @@ class TdbApp(ExecFeedback, TableActions, App):
         info = (
             f"ERROR: {rep.error}" if rep.error else f"OK {rows if rows is not None else '-'} filas"
         )
+        if rep.warnings and not rep.error:
+            info += f" | ADVERTENCIAS ({len(rep.warnings)}): " + "; ".join(rep.warnings)
         if run.sink is None:
             self.results.add_messages(
                 [f"[{ev.index + 1}/{ev.total}] {info} | {rep.elapsed:.3f} s | {one}"]
@@ -1490,15 +1705,23 @@ class TdbApp(ExecFeedback, TableActions, App):
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if action == "cancel_run":
-            busy = self.run_state is not None or self.export_state is not None
-            return busy and len(self.screen_stack) <= 1
-        if action == "pick_database":
+            busy = (
+                self.run_state is not None
+                or self.export_state is not None
+                or self.applying_tab() is not None
+            )
+            return busy and len(self.screen_stack) <= 1 and not self.data_panel.editing
+        if action in ("pick_database", "notifications", "toggle_sidebar"):
             return len(self.screen_stack) <= 1
+        if action.startswith("focus_"):
+            return self.check_focus_action(action)
         return True
 
     def action_cancel_run(self) -> None:
         run = self.run_state
         if run is None:
+            if self.export_state is None and self.cancel_edits():
+                return
             self._cancel_export()
             return
         run.cancel_requested = True
@@ -1720,6 +1943,9 @@ class TdbApp(ExecFeedback, TableActions, App):
     # -------------------------------------------------------------- exportar
 
     def action_export_csv(self) -> None:
+        if self.grid_focused():  # F2 en la cuadrícula de datos edita la celda
+            self.edit_request("edit_cell")
+            return
         self.export("csv")
 
     def action_export_json(self) -> None:
@@ -2049,6 +2275,7 @@ class TdbApp(ExecFeedback, TableActions, App):
         )
 
     def _forget_confirmed(self, conn: Connection) -> None:
+        self._pending_pw.pop(conn.id, None)
         fn = self._forget
         if fn is None:
             try:
@@ -2210,6 +2437,14 @@ class TdbApp(ExecFeedback, TableActions, App):
 
     # -------------------------------------------------------- menú contextual
 
+    def grid_keymap(self) -> dict[str, tuple[str, ...]]:
+        """Atajos que muestran los menús de las cuadrículas: en modo vim cambian copiar y
+        ordenar."""
+        if self.editor_mode != "vim":
+            return self.keymap
+        vim = {"copy_cell": ("y",), "copy_row": ("yy",), "sort_column": ("s",)}
+        return {**self.keymap, **vim}
+
     def menu_model(
         self,
         kind: str,
@@ -2220,10 +2455,10 @@ class TdbApp(ExecFeedback, TableActions, App):
             return editor_items(self.keymap, engine)
         if kind == "results":
             res = self.results
-            return results_items(self.keymap, has_rows=bool(res.rows), has_more=res.has_more)
+            return results_items(self.grid_keymap(), has_rows=bool(res.rows), has_more=res.has_more)
         session = self.sessions.get(data.conn_id) if data is not None else None
         can_truncate, can_drop = self.can_quote(session, data) if data is not None else (True, True)
-        return tree_items(
+        items = tree_items(
             data.kind if data is not None else "folder",
             connected=data is not None and data.conn_id in self.sessions,
             engine=engine,
@@ -2231,6 +2466,7 @@ class TdbApp(ExecFeedback, TableActions, App):
             can_drop=can_drop,
             active=data is not None and data.database == self.database_of(data.conn_id),
         )
+        return items + hide_tree_items(self.keymap, self.icon("side-hide"))
 
     @staticmethod
     def menu_items(
@@ -2330,6 +2566,11 @@ class TdbApp(ExecFeedback, TableActions, App):
     async def _tree_choice(self, choice: str, data: NodeData) -> None:
         tree = self.ctree
         conn = self.connection(data.conn_id)
+        if choice == "hide_tree":
+            self.action_toggle_sidebar()
+            return
+        if self.manager_choice(choice, data, tree.cursor_node):
+            return
         if await self._table_choice(choice, data):
             return
         if choice == "copy_name":
@@ -2450,6 +2691,10 @@ class TdbApp(ExecFeedback, TableActions, App):
                 target.cursor_line = line
                 node_data = tnode.data
             if node_data is None:
+                blank = tree_items("blank") + hide_tree_items(self.keymap, self.icon("side-hide"))
+                self.push_screen(
+                    ContextMenu(blank, event.screen_x, event.screen_y), self._blank_choice
+                )
                 return
         elif kind in ("results", "data"):
             meta = event.style.meta
@@ -2467,6 +2712,12 @@ class TdbApp(ExecFeedback, TableActions, App):
             ContextMenu(items, event.screen_x, event.screen_y),
             lambda choice: self._menu_choice(kind, choice, target, node_data),
         )
+
+    def _blank_choice(self, choice: str | None) -> None:
+        if choice == "hide_tree":
+            self.action_toggle_sidebar()
+        elif choice:
+            self.manager_choice(choice, None, None)
 
     # ----------------------------------------------------------------- paleta
 
@@ -2502,6 +2753,11 @@ class TdbApp(ExecFeedback, TableActions, App):
                 "Revierte y detiene",
                 lambda: self.set_on_failure(OnFailure.ROLLBACK),
             ),
+            (
+                "Centro de notificaciones",
+                "Historial de avisos con filtros por severidad",
+                self.action_notifications,
+            ),
             ("Nueva pestaña", "Abre un editor vacío", self.action_new_tab),
             ("Cerrar pestaña", "Cierra el editor activo", self.action_close_tab),
             (
@@ -2510,6 +2766,32 @@ class TdbApp(ExecFeedback, TableActions, App):
                 self.action_reload_config,
             ),
             ("Cambiar tema", "Elige el tema con vista previa en vivo", self.action_change_theme),
+            (
+                "Gestor de conexiones",
+                "Crea, edita, duplica, mueve y elimina conexiones",
+                self.action_connections,
+            ),
+            ("Nueva conexión", "Abre el formulario de una conexión nueva", self.new_connection),
+            (
+                "Editar conexión",
+                "Edita la conexión activa o la seleccionada en el árbol",
+                self.action_edit_connection,
+            ),
+            (
+                "Ambientes y políticas",
+                "Ambientes, colores y plantillas de política",
+                self.open_environments,
+            ),
+            (
+                "Importar de DataGrip",
+                "Ensayo y aplicar desde la carpeta .idea de DataGrip",
+                self.show_import_info,
+            ),
+            (
+                "Olvidar estado guardado",
+                "Borra session.toml y deja de guardar el estado en esta sesión",
+                self.action_forget_state,
+            ),
             ("Reconectar", "Reconecta la sesión activa", self.action_reconnect),
             ("Exportar CSV", "Exporta las filas cargadas", self.action_export_csv),
             ("Exportar JSON", "Exporta las filas cargadas", self.action_export_json),
@@ -2532,11 +2814,20 @@ class TdbApp(ExecFeedback, TableActions, App):
             ),
             ("Autocompletar", "Sugerencias en el cursor", self.action_complete),
             (
+                "Alternar editor vim/normal",
+                "Cambia el modo de edición de todas las consolas (alt+v)",
+                self.action_toggle_editor_mode,
+            ),
+            (
                 "Olvidar contraseña guardada",
                 "Borra la contraseña del llavero de esta conexión",
                 self.action_forget_password,
             ),
-            ("Mostrar u ocultar barra lateral", "Alterna el árbol", self.action_toggle_sidebar),
+            (
+                "Mostrar u ocultar árbol",
+                f"{self.icon('side-hide')} Oculta o muestra la barra lateral (ctrl+b)",
+                self.action_toggle_sidebar,
+            ),
             (
                 "Mostrar u ocultar panel de datos",
                 "Alterna el panel de datos de tabla",
@@ -2572,13 +2863,20 @@ class TdbApp(ExecFeedback, TableActions, App):
         tx = [s.connection.name for s in self.sessions.values() if s.in_transaction]
         if tx:
             risky.append("transacción abierta en " + ", ".join(tx))
+        if lost := self.unsaved_pending():
+            risky.append(
+                "se perderán los cambios pendientes sin guardar de "
+                + ", ".join(t.title for t in lost)
+            )
         if not risky:
             self._do_shutdown()
             return
         self.push_screen(
             ChoiceModal(
                 "¿Salir de tdb?",
-                "Se cerrarán las sesiones: " + "; ".join(risky) + ".",
+                ("Se cerrarán las sesiones: " if self.sessions else "Al salir: ")
+                + "; ".join(risky)
+                + ".",
                 "Salir",
                 "Quedarme",
             ),
@@ -2586,6 +2884,7 @@ class TdbApp(ExecFeedback, TableActions, App):
         )
 
     def _do_shutdown(self) -> None:
+        self.save_state_now()
         self._quitting = True
         sessions = list(self.sessions.values())
         run = self.run_state
@@ -2615,6 +2914,7 @@ class TdbApp(ExecFeedback, TableActions, App):
 
     def on_unmount(self) -> None:
         self.stop_anim()
+        self.stop_state_timer()
         if self.history_store is not None and self._history_opt is _DEFAULT:
             with contextlib.suppress(Exception):
                 self.history_store.close()

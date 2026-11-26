@@ -206,11 +206,28 @@ def tree_items(
             MenuItem("new_console", "Nueva consola", enabled=connected),
             MenuItem("refresh", "Recargar", enabled=connected),
             SEP,
+            MenuItem("conn_edit", "Editar conexión…"),
+            MenuItem("conn_dup", "Duplicar…"),
+            MenuItem("conn_delete", "Eliminar…"),
+            MenuItem("conn_new", "Nueva conexión…"),
+            SEP,
             MenuItem("forget", "Olvidar contraseña guardada"),
             copy,
         ]
+    if kind == "blank":
+        return [
+            MenuItem("conn_new", "Nueva conexión…"),
+            MenuItem("conn_manager", "Gestor de conexiones…"),
+            MenuItem("conn_envs", "Ambientes y políticas…"),
+            MenuItem("conn_import", "Importar de DataGrip…"),
+        ]
     if kind == "folder":
-        return [MenuItem("open", "Abrir / expandir"), copy]
+        return [
+            MenuItem("open", "Abrir / expandir"),
+            MenuItem("conn_new", "Nueva conexión aquí…"),
+            MenuItem("folder_rename", "Renombrar carpeta…"),
+            copy,
+        ]
     if kind == "db":
         pg = engine is Engine.POSTGRESQL
         return [
@@ -275,11 +292,33 @@ def tree_items(
     return [copy]
 
 
+def hide_tree_items(keymap: Mapping[str, tuple[str, ...]], glyph: str) -> list[MenuItem]:
+    """Cola de todo menú del árbol: ocultarlo."""
+    return [SEP, MenuItem("hide_tree", f"{glyph} Ocultar árbol", _hint(keymap, "toggle_sidebar"))]
+
+
 def data_items(
-    keymap: Mapping[str, tuple[str, ...]], *, has_rows: bool, has_prev: bool, has_next: bool
+    keymap: Mapping[str, tuple[str, ...]],
+    *,
+    has_rows: bool,
+    has_prev: bool,
+    has_next: bool,
+    editable: bool = False,
+    cell_pending: bool = False,
 ) -> list[MenuItem]:
-    """Menú de las celdas del panel de datos."""
+    """Menú de las celdas del panel de datos; las entradas de edición solo si hay clave."""
+    edit: list[MenuItem] = []
+    if editable:
+        edit = [
+            MenuItem("edit_cell", "Editar", "F2", has_rows),
+            MenuItem("set_null", "Poner NULL", _hint(keymap, "set_null"), has_rows),
+            MenuItem("revert_cell", "Deshacer cambio de la celda", enabled=cell_pending),
+            MenuItem("delete_row", "Borrar fila", enabled=has_rows),
+            MenuItem("dup_row", "Duplicar fila como nueva", enabled=has_rows),
+            SEP,
+        ]
     return [
+        *edit,
         MenuItem("copy_cell", "Copiar celda", _hint(keymap, "copy_cell"), has_rows),
         MenuItem("copy_row", "Copiar fila", _hint(keymap, "copy_row"), has_rows),
         MenuItem("copy_column", "Copiar columna", enabled=has_rows),

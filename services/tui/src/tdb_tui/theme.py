@@ -10,12 +10,13 @@ de fábrica ante cualquier error, igual que `keymap.toml`.
 
 from __future__ import annotations
 
+import colorsys
 import contextlib
 import os
 import re
 import tomllib
-from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from rich.style import Style
@@ -23,11 +24,13 @@ from tdb_config import ConfigError
 from textual._text_area_theme import TextAreaTheme
 from textual.color import Color
 from textual.theme import Theme
+from textual.widgets import TextArea
 
 DEFAULT_THEME = "catppuccin-mocha"
 CATPPUCCIN = ("catppuccin-mocha", "catppuccin-macchiato", "catppuccin-frappe", "catppuccin-latte")
 THEME_FILE = "theme.toml"
 ICON_MODES = ("unicode", "ascii")
+EDITOR_MODES = ("normal", "vim")
 ICONS_ENV = "TDB_ICONS"
 MIN_CONTRAST = 4.5
 
@@ -39,24 +42,52 @@ FALLBACK_FG = "#cdd6f4"
 # Paletas oficiales Catppuccin (solo los tonos que usa la tui).
 FLAVORS: dict[str, dict[str, str]] = {
     "catppuccin-mocha": {
+        "red": "#f38ba8", "teal": "#94e2d5", "pink": "#f5c2e7",
         "rosewater": "#f5e0dc", "mauve": "#cba6f7", "green": "#a6e3a1", "peach": "#fab387",
         "sky": "#89dceb", "blue": "#89b4fa", "yellow": "#f9e2af", "maroon": "#eba0ac",
         "lavender": "#b4befe", "overlay": "#9399b2",
     },
     "catppuccin-macchiato": {
+        "red": "#ed8796", "teal": "#8bd5ca", "pink": "#f5bde6",
         "rosewater": "#f4dbd6", "mauve": "#c6a0f6", "green": "#a6da95", "peach": "#f5a97f",
         "sky": "#91d7e3", "blue": "#8aadf4", "yellow": "#eed49f", "maroon": "#ee99a0",
         "lavender": "#b7bdf8", "overlay": "#939ab7",
     },
     "catppuccin-frappe": {
+        "red": "#e78284", "teal": "#81c8be", "pink": "#f4b8e4",
         "rosewater": "#f2d5cf", "mauve": "#ca9ee6", "green": "#a6d189", "peach": "#ef9f76",
         "sky": "#99d1db", "blue": "#8caaee", "yellow": "#e5c890", "maroon": "#ea999c",
         "lavender": "#babbf1", "overlay": "#949cbb",
     },
     "catppuccin-latte": {
+        "red": "#d20f39", "teal": "#179299", "pink": "#ea76cb",
         "rosewater": "#dc8a78", "mauve": "#8839ef", "green": "#40a02b", "peach": "#fe640b",
         "sky": "#04a5e5", "blue": "#1e66f5", "yellow": "#df8e1d", "maroon": "#e64553",
         "lavender": "#7287fd", "overlay": "#7c7f93",
+    },
+}  # fmt: skip
+
+# Colores de sintaxis publicados por otros temas: sin ellos salían de los roles de la interfaz.
+SYNTAX_PALETTES: dict[str, dict[str, str]] = {
+    "dracula": {
+        "keyword": "#ff79c6", "string": "#f1fa8c", "number": "#bd93f9", "comment": "#6272a4",
+        "function": "#50fa7b", "operator": "#ff79c6", "type": "#8be9fd", "builtin": "#8be9fd",
+        "field": "#ffb86c", "punct": "#f8f8f2",
+    },
+    "tokyo-night": {
+        "keyword": "#bb9af7", "string": "#9ece6a", "number": "#ff9e64", "comment": "#565f89",
+        "function": "#7aa2f7", "operator": "#89ddff", "type": "#2ac3de", "builtin": "#f7768e",
+        "field": "#73daca", "punct": "#a9b1d6",
+    },
+    "nord": {
+        "keyword": "#81a1c1", "string": "#a3be8c", "number": "#b48ead", "comment": "#616e88",
+        "function": "#88c0d0", "operator": "#81a1c1", "type": "#8fbcbb", "builtin": "#8fbcbb",
+        "field": "#d8dee9", "punct": "#eceff4",
+    },
+    "gruvbox": {
+        "keyword": "#fb4934", "string": "#b8bb26", "number": "#d3869b", "comment": "#928374",
+        "function": "#8ec07c", "operator": "#fe8019", "type": "#fabd2f", "builtin": "#fe8019",
+        "field": "#83a598", "punct": "#ebdbb2",
     },
 }  # fmt: skip
 
@@ -165,6 +196,50 @@ def resolve(value: str, background: Color) -> Color:
 def blend_over(fg: Color, bg: Color) -> Color:
     bg = bg.with_alpha(1)
     return bg.blend(fg.with_alpha(1), fg.a) if fg.a < 1 else fg.with_alpha(1)
+
+
+# --------------------------------------------------------------------------- capas del tema
+
+# (fondo del contenido, fondo del lateral y huecos, barras y selección) tal como los publica
+# cada tema para editores. Textual pinta el contenido un escalón más claro que el original.
+CANONICAL_LAYERS: dict[str, tuple[str, str, str]] = {
+    "catppuccin-mocha": ("#1e1e2e", "#181825", "#313244"),
+    "catppuccin-macchiato": ("#24273a", "#1e2030", "#363a4f"),
+    "catppuccin-frappe": ("#303446", "#292c3c", "#414559"),
+    "catppuccin-latte": ("#eff1f5", "#e6e9ef", "#ccd0da"),
+    "dracula": ("#282a36", "#21222c", "#44475a"),
+    "tokyo-night": ("#1a1b26", "#16161e", "#292e42"),
+}
+SIDE_SHADE_DARK, SIDE_SHADE_LIGHT = 0.18, 0.04
+
+
+def canonical_theme(theme: Theme) -> Theme:
+    """El tema con el contenido sobre su fondo original.
+
+    Sin capas publicadas: el fondo del tema pasa al contenido, su superficie a barras y selección
+    y el lateral es el fondo oscurecido. Los temas ANSI o sin colores propios no cambian.
+    """
+    layers = CANONICAL_LAYERS.get(theme.name)
+    if layers is None:
+        if theme.ansi or not theme.background or not theme.surface:
+            return theme
+        base = Color.parse(theme.background)
+        shade = SIDE_SHADE_DARK if theme.dark else SIDE_SHADE_LIGHT
+        layers = (base.hex6, mix(base, BLACK, shade).hex6, theme.surface)
+    content, side, bar = layers
+    return replace(theme, surface=content, background=side, panel=bar)
+
+
+def patch_sql_highlight(area: TextArea) -> None:
+    """El resaltado SQL de Textual usa `%d` (clases de Lua): los números salían como texto."""
+    query = area._get_builtin_highlight_query("sql")
+    for lua, regex in (
+        ('"^[-+]?%d+$"', r'"^[-+]?\\d+$"'),
+        ('"^[-+]?%d*\\.%d*$"', r'"^[-+]?\\d*\\.\\d*$"'),
+    ):
+        query = query.replace(lua, regex)
+    text_rule = r'((literal) @string (#not-match? @string "^[-+]?(\\d+(\\.\\d*)?|\\.\\d+)$"))'
+    area.update_highlight_query("sql", query.replace("\n(literal) @string\n", f"\n{text_rule}\n"))
 
 
 # --------------------------------------------------------------------------- paleta del tema
@@ -318,21 +393,62 @@ def has_own_color(raw: str | None) -> bool:
         return False
 
 
-def env_base(raw: str | None, role: str | None, pal: Palette) -> Color:
-    """Color base: el propio del ambiente, o el del rol en el tema, o el neutro."""
+ACCENT_ROLES = ("red", "peach", "yellow", "green", "teal", "blue", "mauve", "pink")
+SNAP_HUE = 35.0
+SNAP_SATURATION = 0.5
+MIN_SATURATION = 0.12
+BLEND_OWN, BLEND_DESAT = 0.7, 0.8
+
+
+def _accents(pal: Palette) -> list[Color]:
+    """Acentos del tema activo; fuera de Catppuccin, los roles de la paleta."""
+    flavor = FLAVORS.get(pal.name)
+    if flavor:
+        return [Color.parse(flavor[k]) for k in ACCENT_ROLES]
+    return [pal.error, pal.warning, pal.success, pal.primary, pal.secondary, pal.accent]
+
+
+def _hls(c: Color) -> tuple[float, float, float]:
+    return colorsys.rgb_to_hls(c.r / 255, c.g / 255, c.b / 255)
+
+
+def harmonize_color(color: Color, pal: Palette) -> Color:
+    """Lleva un color configurado a la paleta del tema (determinista).
+
+    Saturado o a menos de 35 grados de tono de un acento: ese acento. En otro caso, 70 % del
+    color con la saturación a 80 % y 30 % del fondo del tema. Grises (sin tono) solo se mezclan.
+    """
+    h, light, sat = _hls(color)
+    if sat >= MIN_SATURATION:
+        best, gap = min(
+            ((a, min(abs(_hls(a)[0] - h), 1 - abs(_hls(a)[0] - h)) * 360) for a in _accents(pal)),
+            key=lambda pair: pair[1],
+        )
+        if sat >= SNAP_SATURATION or gap <= SNAP_HUE:
+            return best.with_alpha(1)
+    r, g, b = colorsys.hls_to_rgb(h, light, sat * BLEND_DESAT)
+    softened = Color(round(r * 255), round(g * 255), round(b * 255))
+    return mix(pal.background, softened, BLEND_OWN)
+
+
+def env_base(raw: str | None, role: str | None, pal: Palette, harmonize: bool = True) -> Color:
+    """Color base: el propio del ambiente (armonizado), o el del rol en el tema, o el neutro."""
     if has_own_color(raw):
-        return Color.parse(raw or NEUTRAL)
+        own = Color.parse(raw or NEUTRAL)
+        return harmonize_color(own, pal) if harmonize else own
     return pal.role(role) if role else mix(pal.text, pal.surface, 0.4)
 
 
-def env_text(raw: str | None, role: str | None, pal: Palette) -> str:
+def env_text(raw: str | None, role: str | None, pal: Palette, harmonize: bool = True) -> str:
     """Color de texto del ambiente legible sobre fondo, superficie y panel."""
-    return ensure_contrast(env_base(raw, role, pal), pal.backgrounds).hex6
+    return ensure_contrast(env_base(raw, role, pal, harmonize), pal.backgrounds).hex6
 
 
-def env_badge(raw: str | None, role: str | None, pal: Palette) -> tuple[str, str]:
+def env_badge(
+    raw: str | None, role: str | None, pal: Palette, harmonize: bool = True
+) -> tuple[str, str]:
     """(fondo, texto) de una insignia del ambiente; el par cumple 4.5:1."""
-    bg = env_base(raw, role, pal)
+    bg = env_base(raw, role, pal, harmonize)
     fg = readable_on(bg, [pal.background, pal.text])
     return bg.hex6, fg.hex6
 
@@ -375,6 +491,8 @@ def syntax_colors(theme: Theme, pal: Palette) -> dict[str, Color]:
             "punct": flavor["overlay"],
         }  # fmt: skip
         colors = {k: Color.parse(v) for k, v in raw.items()}
+    elif theme.name in SYNTAX_PALETTES:
+        colors = {k: Color.parse(v) for k, v in SYNTAX_PALETTES[theme.name].items()}
     else:
         dim = mix(pal.text, pal.surface, 0.4)
         colors = {
@@ -450,6 +568,16 @@ def text_area_theme(theme: Theme) -> TextAreaTheme:
     )
 
 
+def insert_theme(base: TextAreaTheme) -> TextAreaTheme:
+    """Variante para Insert del modo vim: cursor subrayado (TextArea no tiene cursor de barra)."""
+    cursor = base.cursor_style.bgcolor if base.cursor_style else None
+    return replace(
+        base,
+        name=f"{base.name}-insert",
+        cursor_style=Style(color=cursor, underline=True, bold=True),
+    )
+
+
 # --------------------------------------------------------------------------- iconos
 
 ICONS: dict[str, tuple[str, str]] = {
@@ -478,12 +606,17 @@ ICONS: dict[str, tuple[str, str]] = {
     "index": ("≣", "I"),
     "refresh": ("⟳", "R"),
     "close": ("×", "x"),
+    "console": ("❯", ">"),
+    "inbox": ("☰", "N"),
+    "focus": ("▌", ">"),
     "mark-ok": ("✓", "v"),
     "mark-err": ("✗", "x"),
     "mark-warn": ("⚠", "!"),
     "mark-cancel": ("⊘", "-"),
     "mark-block": ("🛡", "#"),
     "mark-queue": ("●", "."),
+    "side-hide": ("⇤", "<"),
+    "side-show": ("⇥", ">"),
 }
 
 SPINNER_FRAMES = {"unicode": "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", "ascii": "|/-\\"}
@@ -502,6 +635,30 @@ def icon(name: str, mode: str = "unicode") -> str:
 # --------------------------------------------------------------------------- theme.toml
 
 
+NOTIFY_MODES = ("quiet", "normal", "verbose")
+NOTIFY_POSITIONS = ("bottom-right", "bottom-left", "top-right", "top-left")
+NOTIFY_TIMEOUTS = {
+    "timeout_info": "information",
+    "timeout_warning": "warning",
+    "timeout_error": "error",
+}
+TIMEOUT_RANGE = (1.0, 60.0)
+
+
+@dataclass(frozen=True)
+class NotifyConfig:
+    """`[notifications]` de theme.toml: qué avisos emergentes salen (el registro siempre guarda)."""
+
+    mode: str = "normal"
+    toast: bool = True
+    timeouts: tuple[tuple[str, float], ...] = ()
+    position: str = "bottom-right"
+
+    def timeout_of(self, severity: str) -> float | None:
+        """Segundos configurados para la severidad, o `None` (valen los de fábrica o del aviso)."""
+        return dict(self.timeouts).get(severity)
+
+
 @dataclass(frozen=True)
 class ThemeState:
     """Tema e iconos efectivos y, si el archivo falló, el error (entonces valen los de fábrica)."""
@@ -510,6 +667,56 @@ class ThemeState:
     icons: str = "unicode"
     error: str | None = None
     ok: bool = True
+    notifications: NotifyConfig = NotifyConfig()
+    restore: bool = True
+    restore_production_text: bool = False
+    harmonize: bool = True
+    editor_mode: str = "normal"
+    restore_unknown: bool = False  # archivo inválido sin preferencia clara: no restaurar ni guardar
+
+
+def _parse_editor(value: object, text: str, file: str) -> str:
+    if not isinstance(value, dict):
+        raise ConfigError(file, _line_of(text, "editor"), "editor", "debe ser una tabla")
+    mode = "normal"
+    for key, item in value.items():
+        line = _section_line(text, "editor", key)
+        if key != "mode":
+            raise ConfigError(file, line, f"editor.{key}", "clave desconocida (usa mode)")
+        if item not in EDITOR_MODES:
+            raise ConfigError(file, line, "editor.mode", "debe ser 'normal' o 'vim'")
+        mode = str(item)
+    return mode
+
+
+def _section_line(text: str, section: str, key: str) -> int | None:
+    """Línea de `key` dentro de `[section]` (otras tablas pueden repetir la clave)."""
+    inside = False
+    pattern = re.compile(rf"^\s*({re.escape(section)}\s*\.\s*)?{re.escape(key)}\s*=")
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("["):
+            inside = line.split("#")[0].strip().strip("[] ") == section
+        elif (found := pattern.match(line)) and (inside or found.group(1)):
+            return n
+    return _line_of(text, section)
+
+
+def _parse_environments(value: object, text: str, file: str) -> bool:
+    if not isinstance(value, dict):
+        raise ConfigError(
+            file, _line_of(text, "environments"), "environments", "debe ser una tabla"
+        )
+    harmonize = True
+    for key, item in value.items():
+        line = _line_of(text, key)
+        if key != "harmonize":
+            raise ConfigError(
+                file, line, f"environments.{key}", "clave desconocida (usa harmonize)"
+            )
+        if not isinstance(item, bool):
+            raise ConfigError(file, line, "environments.harmonize", "debe ser true o false")
+        harmonize = item
+    return harmonize
 
 
 def _line_of(text: str, key: str) -> int | None:
@@ -520,14 +727,63 @@ def _line_of(text: str, key: str) -> int | None:
     return None
 
 
-def parse_theme(text: str, valid: Collection[str], file: str = THEME_FILE) -> tuple[str, str]:
-    """Devuelve (tema, iconos) o lanza `ConfigError` con archivo, línea y campo."""
+def _parse_notifications(value: object, text: str, file: str) -> NotifyConfig:
+    if not isinstance(value, dict):
+        raise ConfigError(
+            file, _line_of(text, "notifications"), "notifications", "debe ser una tabla"
+        )
+    mode, toast, position = "normal", True, "bottom-right"
+    timeouts: dict[str, float] = {}
+    for key, item in value.items():
+        line = _line_of(text, key)
+        if key == "mode":
+            if item not in NOTIFY_MODES:
+                raise ConfigError(
+                    file, line, "notifications.mode", "debe ser 'quiet', 'normal' o 'verbose'"
+                )
+            mode = str(item)
+        elif key == "toast":
+            if not isinstance(item, bool):
+                raise ConfigError(file, line, "notifications.toast", "debe ser true o false")
+            toast = item
+        elif key in NOTIFY_TIMEOUTS:
+            lo, hi = TIMEOUT_RANGE
+            if isinstance(item, bool) or not isinstance(item, (int, float)) or not lo <= item <= hi:
+                raise ConfigError(
+                    file, line, f"notifications.{key}", f"debe ser un número de {lo:g} a {hi:g} s"
+                )
+            timeouts[NOTIFY_TIMEOUTS[key]] = float(item)
+        elif key == "position":
+            if item not in NOTIFY_POSITIONS:
+                raise ConfigError(
+                    file,
+                    line,
+                    "notifications.position",
+                    "debe ser " + ", ".join(repr(p) for p in NOTIFY_POSITIONS),
+                )
+            position = str(item)
+        else:
+            raise ConfigError(
+                file,
+                line,
+                f"notifications.{key}",
+                "clave desconocida (usa mode, toast, timeout_info, timeout_warning, "
+                "timeout_error o position)",
+            )
+    return NotifyConfig(mode, toast, tuple(sorted(timeouts.items())), position)
+
+
+def parse_theme_all(
+    text: str, valid: Collection[str], file: str = THEME_FILE
+) -> tuple[str, str, NotifyConfig, bool, bool]:
+    """(tema, iconos, notificaciones, restore, restore_production_text) o `ConfigError`."""
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         found = re.search(r"line (\d+)", str(exc))
         raise ConfigError(file, int(found.group(1)) if found else None, "", str(exc)) from exc
-    theme, icons = DEFAULT_THEME, "unicode"
+    theme, icons, notify = DEFAULT_THEME, "unicode", NotifyConfig()
+    flags = {"restore": True, "restore_production_text": False}
     for key, value in data.items():
         line = _line_of(text, key)
         if key == "theme":
@@ -541,9 +797,61 @@ def parse_theme(text: str, valid: Collection[str], file: str = THEME_FILE) -> tu
             if value not in ICON_MODES:
                 raise ConfigError(file, line, "icons", "debe ser 'unicode' o 'ascii'")
             icons = str(value)
+        elif key == "notifications":
+            notify = _parse_notifications(value, text, file)
+        elif key == "environments":
+            _parse_environments(value, text, file)
+        elif key == "editor":
+            _parse_editor(value, text, file)
+        elif key in flags:
+            if not isinstance(value, bool):
+                raise ConfigError(file, line, key, "debe ser true o false")
+            flags[key] = value
         else:
-            raise ConfigError(file, line, key, "clave desconocida (usa theme o icons)")
+            raise ConfigError(
+                file,
+                line,
+                key,
+                "clave desconocida (usa theme, icons, restore, restore_production_text, "
+                "[notifications], [environments] o [editor])",
+            )
+    return theme, icons, notify, flags["restore"], flags["restore_production_text"]
+
+
+def parse_theme_full(
+    text: str, valid: Collection[str], file: str = THEME_FILE
+) -> tuple[str, str, NotifyConfig]:
+    """Devuelve (tema, iconos, notificaciones) o lanza `ConfigError` con archivo, línea y campo."""
+    theme, icons, notify, _, _ = parse_theme_all(text, valid, file)
+    return theme, icons, notify
+
+
+def parse_theme(text: str, valid: Collection[str], file: str = THEME_FILE) -> tuple[str, str]:
+    """Devuelve (tema, iconos) o lanza `ConfigError` con archivo, línea y campo."""
+    theme, icons, _ = parse_theme_full(text, valid, file)
     return theme, icons
+
+
+def _mentions_restore(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    return any(
+        ("restor" in key.lower() and key != "restore_production_text") or _mentions_restore(item)
+        for key, item in value.items()
+    )
+
+
+def restore_preference(text: str | None) -> bool | None:
+    """`restore` de un `theme.toml` inválido; `None` si no se puede saber qué quería el usuario."""
+    if text is None:
+        return None
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return None
+    if "restore" in data:
+        return data["restore"] if isinstance(data["restore"], bool) else None
+    return None if _mentions_restore(data) else True
 
 
 def read_theme_file(
@@ -552,9 +860,18 @@ def read_theme_file(
     """Lee `theme.toml` (opcional) y `TDB_ICONS`; ante cualquier error, valores de fábrica."""
     env = os.environ if env is None else env
     path = Path(config_dir) / THEME_FILE
-    theme, icons, error = DEFAULT_THEME, "unicode", None
+    theme, icons, error, notify = DEFAULT_THEME, "unicode", None, NotifyConfig()
+    restore, restore_prod, harmonize = True, False, True
+    editor_mode = "normal"
+    raw_text: str | None = None
+    unknown = False
     try:
-        theme, icons = parse_theme(path.read_text(encoding="utf-8"), valid)
+        raw_text = path.read_text(encoding="utf-8")
+        theme, icons, notify, restore, restore_prod = parse_theme_all(raw_text, valid)
+        harmonize = _parse_environments(
+            tomllib.loads(raw_text).get("environments", {}), raw_text, THEME_FILE
+        )
+        editor_mode = _parse_editor(tomllib.loads(raw_text).get("editor", {}), raw_text, THEME_FILE)
     except FileNotFoundError:
         pass
     except ConfigError as exc:
@@ -562,21 +879,37 @@ def read_theme_file(
     except (OSError, UnicodeDecodeError) as exc:
         error = f"{THEME_FILE}: no se pudo leer ({type(exc).__name__}: {exc})"
     if error:
-        theme, icons = DEFAULT_THEME, "unicode"
+        theme, icons, notify = DEFAULT_THEME, "unicode", NotifyConfig()
+        wanted = restore_preference(raw_text)
+        unknown = wanted is None
+        restore, restore_prod, harmonize = bool(wanted), False, True
+        editor_mode = "normal"
     forced = env.get(ICONS_ENV, "").strip().lower()
     if forced in ICON_MODES:
         icons = forced
     elif forced:
         error = error or f"{ICONS_ENV}={forced!r} no es válido (usa unicode o ascii)"
-    return ThemeState(theme, icons, error, error is None)
+    return ThemeState(
+        theme,
+        icons,
+        error,
+        error is None,
+        notify,
+        restore,
+        restore_prod,
+        harmonize,
+        editor_mode,
+        unknown,
+    )
 
 
-def persist_theme(config_dir: Path, name: str, valid: Collection[str]) -> str | None:
-    """Guarda `theme = name` en `theme.toml` sin tocar el resto; devuelve el error o `None`.
-
-    Solo escribe si el archivo no existe o es válido: reemplaza únicamente la línea `theme` (o la
-    agrega al inicio) y escribe de forma atómica con permisos 0600.
-    """
+def _rewrite_theme(
+    config_dir: Path,
+    valid: Collection[str],
+    edit: Callable[[str], str],
+    what: str,
+) -> str | None:
+    """Reescribe `theme.toml` con `edit` solo si no existe o es válido; atómico y con 0600."""
     path = Path(config_dir) / THEME_FILE
     tmp = path.with_name(f".{THEME_FILE}.tmp")
     try:
@@ -586,24 +919,71 @@ def persist_theme(config_dir: Path, name: str, valid: Collection[str]) -> str | 
             text = ""
         if text:
             parse_theme(text, valid)
-        new_line = f'theme = "{name}"'
-        pattern = re.compile(r"^(\s*)theme\s*=.*$", re.MULTILINE)
-        if pattern.search(text):
-            out = pattern.sub(lambda m: f"{m.group(1)}{new_line}", text, count=1)
-        else:
-            out = f"{new_line}\n{text}"
+        out = edit(text)
         path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(out)
         tmp.replace(path)
     except ConfigError as exc:
-        return f"{exc}; el tema vale solo esta sesión"
+        return f"{exc}; {what} vale solo esta sesión"
     except (OSError, UnicodeDecodeError) as exc:
         with contextlib.suppress(OSError):
             tmp.unlink()
-        return f"no se pudo escribir {THEME_FILE}: {exc}; el tema vale solo esta sesión"
+        return f"no se pudo escribir {THEME_FILE}: {exc}; {what} vale solo esta sesión"
     return None
+
+
+def persist_theme(config_dir: Path, name: str, valid: Collection[str]) -> str | None:
+    """Guarda `theme = name` en `theme.toml` sin tocar el resto; devuelve el error o `None`."""
+
+    def edit(text: str) -> str:
+        new_line = f'theme = "{name}"'
+        pattern = re.compile(r"^(\s*)theme\s*=.*$", re.MULTILINE)
+        if pattern.search(text):
+            return pattern.sub(lambda m: f"{m.group(1)}{new_line}", text, count=1)
+        return f"{new_line}\n{text}"
+
+    return _rewrite_theme(config_dir, valid, edit, "el tema")
+
+
+def _set_editor_mode(text: str, mode: str) -> str:
+    """Cambia solo `[editor] mode`; si el resultado no es exactamente eso, `ConfigError`."""
+    lines = text.splitlines(keepends=True)
+    value = re.compile(r"""^(\s*(?:editor\s*\.\s*)?mode\s*=\s*)("[^"]*"|'[^']*')""")
+    header, section = None, ""
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("["):
+            section = line.split("#")[0].strip().strip("[] ")
+            if section == "editor":
+                header = i
+            continue
+        found = value.match(line)
+        dotted = found is not None and "editor" in found.group(1)
+        if found and ((section == "editor" and not dotted) or (not section and dotted)):
+            lines[i] = f'{found.group(1)}"{mode}"{line[found.end() :]}'
+            break
+    else:
+        if header is not None:
+            if not lines[header].endswith("\n"):
+                lines[header] += "\n"
+            lines.insert(header + 1, f'mode = "{mode}"\n')
+        else:
+            gap = "" if not text else ("\n" if text.endswith("\n") else "\n\n")
+            lines.append(f'{gap}[editor]\nmode = "{mode}"\n')
+    out = "".join(lines)
+    try:
+        before, after = tomllib.loads(text), tomllib.loads(out)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(THEME_FILE, None, "editor", "no se puede reescribir esa forma") from exc
+    if after != {**before, "editor": {**before.get("editor", {}), "mode": mode}}:
+        raise ConfigError(THEME_FILE, None, "editor", "no se puede reescribir esa forma")
+    return out
+
+
+def persist_editor_mode(config_dir: Path, mode: str, valid: Collection[str]) -> str | None:
+    """Guarda `[editor] mode` en `theme.toml` sin tocar el resto; devuelve el error o `None`."""
+    return _rewrite_theme(config_dir, valid, lambda text: _set_editor_mode(text, mode), "el modo")
 
 
 def ordered_themes(names: Iterable[str]) -> list[str]:

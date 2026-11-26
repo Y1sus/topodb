@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 import tdb_tui
 import textual
+from fake_session import FakeFactory
 from tdb_config import ConfigError
 from tdb_tui import theme as T
 from tdb_tui.styles import APP_CSS
 from textual.color import COLOR_NAME_TO_RGB, Color
 from textual.theme import BUILTIN_THEMES
+from tui_helpers import SIZE, make_app, open_conn, run, settle
 
 SRC = Path(tdb_tui.__file__).parent
 FLAVORS = T.CATPPUCCIN
@@ -25,7 +27,7 @@ STYLE_CALLS = {"stylize", "parse", "append", "Style", "Text"}
 
 
 def theme(name):
-    return BUILTIN_THEMES[name]
+    return T.canonical_theme(BUILTIN_THEMES[name])  # el tema tal como lo registra la app
 
 
 def variables_of(t):
@@ -132,7 +134,7 @@ def test_ambiente_sin_color_propio_toma_verde_amarillo_rojo_del_tema():
         for role, expected in (("ok", pal.success), ("warn", pal.warning), ("bad", pal.error)):
             assert T.env_base(T.NEUTRAL, role, pal) == expected
             assert T.env_base("no-es-color", role, pal) == expected
-        assert T.env_base("#123456", "bad", pal) == Color.parse("#123456")
+        assert T.env_base("#123456", "bad", pal, harmonize=False) == Color.parse("#123456")
 
 
 @pytest.mark.parametrize(
@@ -250,7 +252,7 @@ def test_el_escaner_detecta_un_hex_fijo_un_rgb_y_un_color_con_nombre():
 
 @pytest.mark.parametrize("name", sorted(BUILTIN_THEMES))
 def test_toda_variable_del_css_existe_en_todos_los_temas(name):
-    t = BUILTIN_THEMES[name]
+    t = theme(name)
     available = set(variables_of(t)) | set(T.TDB_VARIABLES)
     used = set()
     for _, css in css_blocks():
@@ -260,7 +262,8 @@ def test_toda_variable_del_css_existe_en_todos_los_temas(name):
 
 
 def test_variables_tdb_se_pueden_parsear_salvo_ansi():
-    for name, t in BUILTIN_THEMES.items():
+    for name in BUILTIN_THEMES:
+        t = theme(name)
         for var, value in T.tdb_variables(t).items():
             if not t.ansi:
                 Color.parse(value)
@@ -430,7 +433,120 @@ def TextAreaThemeName(ta):  # noqa: N802
 def test_scrollbars_usan_la_paleta_mocha():
     v = T.tdb_variables(theme("catppuccin-mocha"))
     pal = T.palette_of(theme("catppuccin-mocha"))
-    assert v["scrollbar-background"].lower() == pal.surface.hex6.lower() == "#313244"
+    assert v["scrollbar-background"].lower() == pal.surface.hex6.lower() == "#1e1e2e"
     assert v["scrollbar"].lower() == "#9399b2"
     assert v["scrollbar-hover"].lower() == "#b4befe"
-    assert v["scrollbar-corner-color"].lower() == "#313244"
+    assert v["scrollbar-corner-color"].lower() == "#1e1e2e"
+
+
+@pytest.mark.parametrize("name", FLAVORS)
+def test_colores_puros_de_ambiente_se_armonizan_con_el_acento_del_tema(name):
+    pal = T.palette_of(theme(name))
+    flavor = T.FLAVORS[name]
+    for raw, accent in (("#ffff00", "yellow"), ("#008000", "green"), ("#ff0000", "red")):
+        assert T.env_base(raw, None, pal) == Color.parse(flavor[accent])
+        assert T.env_base(raw, None, pal) == T.env_base(raw, None, pal)  # estable
+        assert T.contrast(Color.parse(T.env_text(raw, None, pal)), pal.panel) >= T.MIN_CONTRAST
+        bg, fg = T.env_badge(raw, None, pal)
+        assert bg.lower() == flavor[accent] and T.contrast(Color.parse(fg), Color.parse(bg)) >= 4.5
+        assert T.env_base(raw, None, pal, harmonize=False) == Color.parse(raw)
+
+
+def test_environments_harmonize_en_theme_toml(tmp_path):
+    assert read(tmp_path).harmonize is True
+    assert read(tmp_path, "[environments]\nharmonize = false\n").harmonize is False
+    state = read(tmp_path, "[environments]\nharmonize = 1\n")
+    assert not state.ok and "environments.harmonize" in state.error
+    assert not read(tmp_path, "[environments]\ncolor = true\n").ok
+
+
+def test_tema_ansi_no_armoniza_y_recargar_harmonize_repinta(tmp_path):
+    async def go():
+        app = make_app(tmp_path, FakeFactory())
+        async with app.run_test(size=SIZE) as pilot:
+            await open_conn(app, pilot, "prod")
+            prod = app._env_of(app.connection("prod"))
+            soft = app.env_badge(*prod)[0].lower()
+            assert soft == T.FLAVORS["catppuccin-mocha"]["red"]
+            (app.config_path / "theme.toml").write_text(
+                "[environments]\nharmonize = false\n", encoding="utf-8"
+            )
+            app.load_theme(announce=True)
+            await settle(app, pilot)
+            assert app.status_text()[1].lower() == "#ff0000" != soft
+            (app.config_path / "theme.toml").unlink()
+            app.load_theme(announce=True)
+            app.theme = "ansi-dark"
+            await settle(app, pilot)
+            assert app.env_badge(*prod)[0].lower() == "#ff0000"
+
+    run(go())
+
+
+@pytest.mark.parametrize("name", sorted(T.CANONICAL_LAYERS))
+def test_cada_tema_pinta_el_contenido_sobre_su_fondo_original(tmp_path, name):
+    content, side, bar = T.CANONICAL_LAYERS[name]
+
+    async def go():
+        app = make_app(tmp_path, FakeFactory())
+        async with app.run_test(size=SIZE) as pilot:
+            ed = await open_conn(app, pilot)
+            app.theme = name
+            await settle(app, pilot)
+            v = app.theme_variables
+            got = (v["surface"], v["background"], v["panel"])
+            assert tuple(c.lower() for c in got) == (content, side, bar)
+            assert ed.background_colors[1].hex.lower() == content
+            assert app.query_one("#tree").background_colors[1].hex.lower() == side
+
+    run(go())
+
+
+def test_un_tema_sin_capas_publicadas_baja_un_escalon_y_ansi_no_cambia():
+    nord = BUILTIN_THEMES["nord"]
+    flat = T.canonical_theme(nord)
+    assert flat.surface.lower() == nord.background.lower()
+    assert flat.panel == nord.surface
+    base, side = Color.parse(flat.surface), Color.parse(flat.background)
+    assert T.luminance(side) < T.luminance(base)
+    ansi = BUILTIN_THEMES["ansi-dark"]
+    assert T.canonical_theme(ansi) is ansi
+
+
+@pytest.mark.parametrize("name", sorted(T.SYNTAX_PALETTES))
+def test_la_sintaxis_usa_los_colores_publicados_del_tema_con_contraste(name):
+    theme = T.canonical_theme(BUILTIN_THEMES[name])
+    pal = T.palette_of(theme)
+    colors = T.syntax_colors(theme, pal)
+    for role in ("keyword", "string", "number"):
+        official = Color.parse(T.SYNTAX_PALETTES[name][role])
+        assert colors[role] == T.ensure_contrast(
+            official, (pal.surface, T.statement_bg(pal), T.cursor_line_bg(pal))
+        )
+    assert all(T.contrast(c, pal.surface) >= T.MIN_CONTRAST for c in colors.values())
+
+
+def test_los_numeros_sql_no_se_pintan_como_texto(tmp_path):
+    sql = "SELECT 500000001, 1.5, 'abc 12', '123', -7 FROM t WHERE a = 200002"
+
+    async def go():
+        app = make_app(tmp_path, FakeFactory())
+        async with app.run_test(size=SIZE) as pilot:
+            ed = await open_conn(app, pilot)
+            ed.text = sql
+            await settle(app, pilot)
+            found = {
+                (name, sql[start:end])
+                for start, end, name in ed._highlights[0]
+                if name in ("number", "float", "string")
+            }
+            assert found == {
+                ("number", "500000001"),
+                ("float", "1.5"),
+                ("number", "-7"),
+                ("number", "200002"),
+                ("string", "'abc 12'"),
+                ("string", "'123'"),
+            }
+
+    run(go())
