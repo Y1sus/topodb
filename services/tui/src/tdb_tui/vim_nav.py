@@ -13,7 +13,9 @@ from textual.widgets import DataTable
 
 MAX_DIGITS = 4
 MODIFIERS = ("ctrl+", "alt+", "super+", "meta+", "hyper+")
-GRID_COMMANDS = frozenset({"y", "yy", "i", "a", "u", "dd", "o", "s", "enter", ":"})
+GRID_COMMANDS = frozenset(
+    {"y", "yy", "i", "a", "u", "dd", "o", "s", "enter", ":", "v", "V", "ctrl+v"}
+)
 
 
 class NavKeys:

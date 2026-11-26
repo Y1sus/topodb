@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import base64
+import csv
+import io
 import json
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,7 +26,14 @@ for _p in (SRC, CONTRACTS):
         sys.path.insert(0, str(_p))
 
 from tdb_contracts import Column, QueryResult  # noqa: E402
-from tdb_export import ExportCancelled, ExportError, ExportExists, export_pages  # noqa: E402
+from tdb_export import (  # noqa: E402
+    COPY_FORMATS,
+    ExportCancelled,
+    ExportError,
+    ExportExists,
+    export_pages,
+    render_selection,
+)
 
 THRESHOLD = 1.0
 SEED = 20260607
@@ -366,6 +376,30 @@ def _fixed_checks() -> dict[str, bool]:
     return out
 
 
+def _selection_checks() -> dict[str, bool]:
+    rows = [(t, None) for t in TEXTS]
+    out: dict[str, bool] = {}
+    for fmt in COPY_FORMATS:
+        text = render_selection(["a", "a"], rows, fmt, null_text="NULL")
+        if fmt in ("csv", "tsv"):
+            reader = csv.reader(
+                io.StringIO(text, newline=""),
+                delimiter="," if fmt == "csv" else "\t",
+                strict=True,
+            )
+            ok = list(reader) == [["a", "a"], *([t, "NULL"] for t in TEXTS)]
+        elif fmt == "markdown":
+            lines = text.splitlines()
+            ok = len(lines) == len(rows) + 2 and all(
+                len(re.findall(r"\|", re.sub(r"\\.", "", x))) == 3 for x in lines
+            )
+        else:
+            objs = json.loads(text) if fmt == "json" else [json.loads(x) for x in text.split("\n")]
+            ok = objs == [{"a": t, "a_2": None} for t in TEXTS]
+        out[f"fijo:portapapeles:{fmt}"] = ok and not text.endswith("\n")
+    return out
+
+
 _PERF_SCRIPT = """
 import resource, sys, time
 sys.path[:0] = sys.argv[1:3]
@@ -415,6 +449,7 @@ def run(cases: int = CASES, with_perf: bool = False) -> dict[str, Any]:
     for i in range(cases):
         checks.update(_case_checks(i, rng))
     checks.update(_fixed_checks())
+    checks.update(_selection_checks())
     result_perf = None
     if with_perf:
         result_perf = perf()

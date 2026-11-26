@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import stat
+import subprocess
 import tomllib
 import uuid
 from pathlib import Path
@@ -21,6 +23,7 @@ from table_eval_helpers import SQL_ENGINES  # noqa: E402
 from tdb_config import save_policies  # noqa: E402
 from tdb_contracts import Policy, SecretRef  # noqa: E402
 from tdb_secrets import SecretStore  # noqa: E402
+from tdb_tui.clipboard import Clipboard  # noqa: E402
 from tdb_tui.edit_model import MSG_READ_ONLY  # noqa: E402
 from tdb_tui.grid_edit import CellEditor  # noqa: E402
 from tdb_tui.marks import MarkState  # noqa: E402
@@ -33,7 +36,7 @@ from test_tui_table_eval import (  # noqa: E402
     table_node,
     tree_click,
 )
-from textual.widgets import Button, Input, RadioButton, Select  # noqa: E402
+from textual.widgets import Button, Input, RadioButton, Select, Static  # noqa: E402
 from tui_exit_helpers import (  # noqa: E402
     POLICIES,
     Card,
@@ -49,7 +52,8 @@ pytestmark = pytest.mark.eval
 
 PREFIX = "uif_"
 GRID, WARNS, VIM, FOUND, OTHER = "uif_grid", "uiw", "uif_vim", "uif_zeta_pedidos", "uif_alfa"
-TABLES = (GRID, WARNS, VIM, FOUND, OTHER)
+COPY = "uif_copy"
+TABLES = (GRID, WARNS, VIM, FOUND, OTHER, COPY)
 SEED = [(1, "uno"), (2, "dos"), (3, "tres")]
 
 
@@ -254,6 +258,111 @@ async def scenario_grid(ctx) -> Card:
 def test_tui_flows_grid_edit(engine, ctx, record):
     seed(ctx, GRID)
     record_card(record, f"tui_flows_grid_{engine}", run(scenario_grid(ctx)))
+
+
+# ------------------------------------------------------------------ copiar la selección
+
+COPY_ROWS = [(1, "uno,1"), (2, 'dice "dos"'), (3, None)]
+COPY_CSV = 'id,name\n1,"uno,1"\n2,"dice ""dos"""\n3,'
+
+
+@contextlib.contextmanager
+def isolated_tmux(tmp: Path):
+    """Servidor tmux propio (socket temporal, sin configuración): el portapapeles de verdad."""
+    socket = str(tmp / "tmux.sock")
+    base = ["tmux", "-S", socket, "-f", "/dev/null"]
+
+    def tmux(*args: str, **kw):
+        command = [*base, *args]
+        return subprocess.run(command, capture_output=True, timeout=10, check=False, **kw)  # noqa: S603
+
+    assert tmux("new-session", "-d", "-s", "tdb", "sleep 120").returncode == 0
+
+    def into_isolated(argv, **kw):
+        return subprocess.run([*base, *argv[1:]], **kw)  # noqa: S603
+
+    try:
+        yield (
+            Clipboard(env={"TMUX": socket}, runner=into_isolated),
+            lambda: tmux("show-buffer").stdout.decode("utf-8"),
+        )
+    finally:
+        tmux("kill-server")
+
+
+async def scenario_copy(ctx) -> Card:
+    card = Card()
+    cid = conn_id(ctx.engine, "local")
+    with isolated_tmux(ctx.tmp) as (clipboard, buffer):
+        async with open_tui(ctx) as t:
+            t.app._clip = clipboard
+            # por la API y no por el árbol: en PostgreSQL el nivel intermedio es el esquema
+            await t.open_connection(cid)
+            schema = "public" if ctx.engine == "postgresql" else ctx.sql.database
+            t.app.open_table(cid, schema, COPY, False)
+            panel = t.app.data_panel
+            await t.until(
+                lambda: (
+                    panel.current is not None and panel.current.loaded and not panel.current.loading
+                ),
+                30,
+                "filas de la tabla",
+            )
+            tab = panel.current
+            panel.grid.focus()
+            panel.move_cursor_to(0, 0)
+            await t.press("shift+down", "shift+down", "shift+right")
+            status = str(panel.query_one("#d-status", Static).render())
+            card.ok("selection_counted", "selección: 3 filas × 2 columnas" in status)
+            await t.press("ctrl+c")
+            card.ok(
+                "tmux_receives_exact_csv",
+                await soft_until(t, lambda: buffer() == COPY_CSV, 15),
+            )
+            t.app.copy_as(panel.grid, "insert")
+            card.ok(
+                "insert_copied",
+                await soft_until(t, lambda: buffer().startswith("INSERT INTO"), 15),
+            )
+            statements = [line.rstrip(";") for line in buffer().split("\n")]
+            card.num("insert_statements", len(statements), "==", 3)
+            await off(ctx.v.exec, f"DELETE FROM {COPY}")
+            for statement in statements:
+                await off(ctx.v.exec, statement)
+            await off(ctx.v.reopen)
+            card.ok("insert_rebuilds_the_rows", await server(ctx, COPY) == COPY_ROWS)
+
+            await edit_cell(t, panel, 0, 1, "pendiente")
+            t.app.disconnect(cid)
+            await t.until(
+                lambda: t.screen_name() == "ChoiceModal" and t.app.screen.query("#no"),
+                10,
+                "aviso de pendientes",
+            )
+            card.ok(
+                "disconnect_warns_pending",
+                "cambios pendientes" in str(t.app.screen.query_one("#msg").render()),
+            )
+            await t.click("#no")
+            await t.until(lambda: t.screen_name() == "Screen", 10, "cierre del aviso")
+            card.ok(
+                "declining_keeps_everything",
+                t.app.sessions[cid].state.value == "ready" and tab.edits.count == 1,
+            )
+            tab.edits.clear()
+            card.merge_audit(t.audit())
+            await t.quit()
+    return card
+
+
+@pytest.mark.parametrize("engine", ["mysql", "postgresql"])
+@pytest.mark.timeout(180)
+def test_tui_flows_grid_copy(engine, ctx, record):
+    ctx.v.exec(f"CREATE TABLE {COPY} (id INT NOT NULL PRIMARY KEY, name VARCHAR(40))")
+    ctx.v.exec(
+        f"""INSERT INTO {COPY} (id, name) VALUES (1, 'uno,1'), (2, 'dice "dos"'), (3, NULL)"""
+    )
+    record_card(record, f"tui_flows_grid_copy_{engine}", run(scenario_copy(ctx)))
 
 
 # ------------------------------------------------------------------ b. gestor de conexiones

@@ -12,20 +12,21 @@ from rich.text import Text
 from tdb_contracts import Column, Engine
 from textual import events, on
 from textual.app import ComposeResult
-from textual.containers import Vertical
+from textual.containers import Horizontal, Vertical
 from textual.coordinate import Coordinate
 from textual.css.query import NoMatches
 from textual.geometry import Offset
 from textual.message import Message
 from textual.strip import Strip
-from textual.widgets import DataTable, RichLog, Static, TabbedContent, TabPane, TextArea
+from textual.widgets import Button, DataTable, RichLog, Static, TabbedContent, TabPane, TextArea
 
-from tdb_tui.keymap import TABLE_ACTIONS, make_bindings
+from tdb_tui.grid_select import SelectableTable, size_text
+from tdb_tui.keymap import SELECT_ACTIONS, TABLE_ACTIONS, make_bindings
 from tdb_tui.marks import LOOK, Mark, MarkBoard, MarkState, Target
 from tdb_tui.model import NULL_CELL, cell_text, display, editor_language, sort_key
 from tdb_tui.schema_tree import ConnectionTree, NodeData
 from tdb_tui.theme import insert_theme, patch_sql_highlight, text_area_theme
-from tdb_tui.ui import muted
+from tdb_tui.ui import ActionButton, muted
 from tdb_tui.vim_mode import VimBridge
 from tdb_tui.vim_nav import GridKeys, vim_active
 
@@ -429,8 +430,8 @@ class SqlEditor(TextArea):
         self.app.notify(f"Pegado: {len(text)} caracteres")
 
 
-class ResultsTable(DataTable):
-    BINDINGS = make_bindings(TABLE_ACTIONS)
+class ResultsTable(SelectableTable):
+    BINDINGS = make_bindings(SELECT_ACTIONS)
 
 
 class ResultsPanel(Vertical):
@@ -465,7 +466,7 @@ class ResultsPanel(Vertical):
             self.vim_keys.reset()
             return
         command = self.vim_keys.handle(table, event)
-        if not command:
+        if not command or table.vim_command(command):
             return
         if command == "y":
             self.post_message(self.Request("copy_cell"))
@@ -484,16 +485,18 @@ class ResultsPanel(Vertical):
         self.vim_keys.reset()
 
     def compose(self) -> ComposeResult:
-        yield Static("Sin resultados", id="res-info", markup=False)
+        with Horizontal(id="res-bar"):
+            yield Static("Sin resultados", id="res-info", markup=False)
+            yield ActionButton("CSV ▾", id="res-copy-fmt", tooltip="Formato de copia por defecto")
         with TabbedContent(id="res-tabs"):
             with TabPane("Resultados", id="res-pane"):
-                yield DataTable(id="res-table", cursor_type="cell", zebra_stripes=True)
+                yield ResultsTable(id="res-table", cursor_type="cell", zebra_stripes=True)
             with TabPane("Mensajes", id="msg-pane"):
                 yield RichLog(id="msglog", wrap=True, markup=False, max_lines=5000)
 
     @property
-    def table(self) -> DataTable:
-        return self.query_one("#res-table", DataTable)
+    def table(self) -> ResultsTable:
+        return self.query_one("#res-table", ResultsTable)
 
     def clear(self) -> None:
         self.columns, self.rows, self.has_more, self.cursor = (), [], False, None
@@ -549,27 +552,35 @@ class ResultsPanel(Vertical):
             labels.append(c.name + mark)
         if labels:
             table.add_columns(*labels)
-            table.add_rows(
-                [
-                    tuple(
+            for number, i in enumerate(self.order, 1):
+                table.add_row(
+                    *(
                         Text(NULL_CELL, style=null_style) if v is None else display(v)
                         for v in self.rows[i]
-                    )
-                    for i in self.order
-                ]
-            )
+                    ),
+                    label=str(number),
+                )
             if self.rows:
                 table.move_cursor(
                     row=min(row, len(self.rows) - 1), column=min(col, len(labels) - 1)
                 )
-        self.query_one("#res-info", Static).update(self.info_text())
+        self.show_info()
+
+    def show_info(self) -> None:
+        """Línea de información, con el tamaño de la selección si la hay (misma altura)."""
+        if self.busy:
+            return
+        text = self.info_text()
+        if rect := self.table.selection_rect():
+            text = f"selección: {size_text(rect)} | {text}"
+        self.query_one("#res-info", Static).update(text)
 
     def set_busy(self, text: Text | None) -> None:
         """«Ejecutando… 0:07» en la línea de información; None la restaura (misma altura)."""
         if text is None:
             if self.busy:
                 self.busy = False
-                self.query_one("#res-info", Static).update(self.info_text())
+                self.show_info()
             return
         self.busy = True
         self.query_one("#res-info", Static).update(text)
@@ -634,6 +645,11 @@ class ResultsPanel(Vertical):
         self.message_lines.clear()
         self._written = 0
         self.query_one("#msglog", RichLog).clear()
+
+    @on(Button.Pressed, "#res-copy-fmt")
+    def _copy_format(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.post_message(self.Request("copy_format"))
 
     @on(DataTable.HeaderSelected, "#res-table")
     def _header(self, event: DataTable.HeaderSelected) -> None:

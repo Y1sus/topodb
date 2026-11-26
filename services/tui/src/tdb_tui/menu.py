@@ -148,22 +148,42 @@ def _export_children(keymap: Mapping[str, tuple[str, ...]]) -> tuple[MenuItem, .
     )
 
 
+def _copy_items(
+    keymap: Mapping[str, tuple[str, ...]], label: str, has_rows: bool
+) -> list[MenuItem]:
+    """Copiar con el formato por defecto, con otro (sin cambiarlo) o elegir el predeterminado."""
+    formats = (
+        ("csv", "CSV"),
+        ("tsv", "TSV"),
+        ("json", "JSON"),
+        ("ndjson", "NDJSON"),
+        ("markdown", "Markdown"),
+        ("insert", "INSERT"),
+    )
+    return [
+        MenuItem("copy_selection", f"Copiar ({label})", _hint(keymap, "copy_selection"), has_rows),
+        MenuItem(
+            "copy_as",
+            "Copiar como",
+            enabled=has_rows,
+            children=tuple(MenuItem(f"copy_{name}", text) for name, text in formats),
+        ),
+        MenuItem("copy_format", "Cambiar formato de copia…"),
+    ]
+
+
 def results_items(
-    keymap: Mapping[str, tuple[str, ...]], *, has_rows: bool = True, has_more: bool = True
+    keymap: Mapping[str, tuple[str, ...]],
+    *,
+    has_rows: bool = True,
+    has_more: bool = True,
+    copy_label: str = "CSV",
 ) -> list[MenuItem]:
     return [
         MenuItem("copy_cell", "Copiar celda", _hint(keymap, "copy_cell"), has_rows),
         MenuItem("copy_row", "Copiar fila", _hint(keymap, "copy_row"), has_rows),
         MenuItem("copy_column", "Copiar columna", enabled=has_rows),
-        MenuItem(
-            "copy_as",
-            "Copiar como",
-            enabled=has_rows,
-            children=(
-                MenuItem("copy_csv", "CSV"),
-                MenuItem("copy_json", "JSON"),
-            ),
-        ),
+        *_copy_items(keymap, copy_label, has_rows),
         SEP,
         MenuItem(
             "sort",
@@ -305,6 +325,7 @@ def data_items(
     has_next: bool,
     editable: bool = False,
     cell_pending: bool = False,
+    copy_label: str = "CSV",
 ) -> list[MenuItem]:
     """Menú de las celdas del panel de datos; las entradas de edición solo si hay clave."""
     edit: list[MenuItem] = []
@@ -322,6 +343,7 @@ def data_items(
         MenuItem("copy_cell", "Copiar celda", _hint(keymap, "copy_cell"), has_rows),
         MenuItem("copy_row", "Copiar fila", _hint(keymap, "copy_row"), has_rows),
         MenuItem("copy_column", "Copiar columna", enabled=has_rows),
+        *_copy_items(keymap, copy_label, has_rows),
         SEP,
         MenuItem("reload", "Recargar", _hint(keymap, "data_reload")),
         MenuItem("prev", "Página anterior", _hint(keymap, "data_prev_page"), has_prev),

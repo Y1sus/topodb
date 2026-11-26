@@ -268,6 +268,13 @@ La pestaña de datos de una tabla o colección se edita como en DataGrip. Todo c
 - Modelo puro en `edit_model.py` (`EditBuffer`, `coerce`, `edit_block`, `build_change_set`), widgets en `grid_edit.py`, modal en `edit_screens.py`. La tui no importa `tdb_driver`, el guardia ni `sqlparse`.
 - Límites: cualquier repintado de la cuadrícula (por ejemplo, la página de otra pestaña) cierra el campo abierto y pierde lo escrito; los índices pendientes son de la página cargada (por eso se descartan al cambiar de página); las claves que no son tipos del contrato (fecha, decimal, ObjectId) viajan como texto y, si el servidor no las reconoce, el cambio falla con rollback sin tocar nada; no hay edición por lotes de varias celdas ni de columnas de otras tablas (JOIN); la vista previa es solo para mostrar, el envío real usa consultas parametrizadas.
 
+## Selección y copia en las cuadrículas (P7)
+
+- `grid_select.py`: `SelectableTable`, base de la cuadrícula de datos y de resultados. La selección va de un ancla al cursor (bloque, filas o columnas); moverse sin extender la limpia, salvo en Visual. Resaltar solo repinta (`grid--selection`), sin cambiar anchos. Usa las cachés privadas `_row_render_cache` y `_line_cache` de Textual 8.2.8. Los mensajes fijan la cuadrícula como remitente: Textual no sube un mensaje más allá de su remitente y los paneles la llaman desde sus manejadores.
+- `grid_copy.py`: copia en un worker. Serializa `tdb_export.render_selection`; `INSERT` sale de `session.preview_edits` en lotes de 5000. Topes `MAX_CELLS` y `MAX_BYTES`; solo lo cargado; nada va al historial ni a registros. El guard de fórmulas va activo en CSV y TSV.
+- Preferencia en `theme.toml` `[copy]` (`format`, `headers`, `null`); al cambiarla desde la interfaz solo se reescribe esa clave.
+- Pendiente (segundo paso): celdas y filas no contiguas con `ctrl`+clic, suma, promedio, mínimo y máximo, filtrar por selección, y poner NULL o borrar filas sobre la selección.
+
 ## Qué se ejecuta y cómo va (P2, P2b, P2c)
 
 - **Resalte de la sentencia.** Con retardo de 150 ms tras mover el cursor o editar, la tui pide `session.statements(...)` (nunca `plan()`, sin historial) con la misma petición que `f5` y calcula lo que se ejecutaría: la selección si hay, si no la sentencia del cursor. El fondo sutil sobre esas líneas está apagado de fábrica (`TdbApp.statement_highlight`); se activa en la paleta con «Resaltar la sentencia a ejecutar» y vale hasta salir. La barra de estado dice «Ejecutará: línea N» o «líneas N-M». Mientras se escribe no hay análisis: el resalte se oculta y reaparece al pausar. Sin sesión, o si `statements` falla, no se pinta nada. Núcleo puro en `marks.py` (`target_of`), colores en `theme.py` (`statement_bg`, `cursor_statement_bg`).
@@ -296,7 +303,7 @@ Las teclas, operadores y comandos soportados son los de [`vimedit`](../vimedit/R
 
 ### Indicadores
 
-- Modo abajo a la derecha, a la izquierda de `^p palette` (`vim_footer.py`): `NORMAL`, `INSERT`, `VISUAL`, `V-LINE`, `REPLACE`, `COMMAND`. Ancho fijo de 9, fondo por modo con variables del tema (texto a 4.5:1), no se recorta en terminales angostas y en modo normal del editor no existe.
+- Modo abajo a la derecha, a la izquierda de `^p palette` (`vim_footer.py`): `NORMAL`, `INSERT`, `VISUAL`, `V-LINE`, `REPLACE`, `COMMAND`. Ancho fijo de 9, fondo por modo con variables del tema (texto a 4.5:1), no se recorta en terminales angostas y en modo normal del editor no existe. Textual superpone los acoplados al mismo borde, así que se aparta el ancho de la tecla de la paleta, que busca por su clase interna `-command-palette` (revisar al subir de versión).
 - Cursor en bloque fijo en Normal y Visual; en Insert y Replace, subrayado que parpadea (`TextArea` no tiene cursor de barra).
 - Línea `:`, `/`, `?`, mensaje del motor, comando pendiente (`2d`) y `grabando @a` en el borde inferior del editor: no cambia ninguna altura.
 - Una tecla sin efecto no suena: parpadea el borde inferior con el mensaje.

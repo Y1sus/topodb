@@ -28,7 +28,9 @@ DataPanel #d-mode { width: 1fr; height: 1; padding: 0 1; color: $tdb-muted; }
 DataPanel #d-mode.-readonly { color: $tdb-warn; text-style: bold; }
 DataPanel #d-cell { display: none; position: absolute; height: 1; }
 DataPanel #d-status { height: 1; padding: 0 1; color: $tdb-muted; background: $surface; }
-#res-info { height: 1; padding: 0 1; color: $tdb-muted; background: $surface; }
+#res-bar { height: 1; background: $surface; }
+#res-info { width: 1fr; height: 1; padding: 0 1; color: $tdb-muted; background: $surface; }
+#res-copy-fmt, #d-copy-fmt { min-width: 11; }
 SqlEditor { height: 1fr; border: round $panel; border-title-color: $tdb-muted; }
 #editors:focus-within SqlEditor { border: round $tdb-info; border-title-color: $tdb-info;
     border-title-style: bold; }
@@ -63,6 +65,8 @@ DataTable > .datatable--odd-row { background: $panel 30%; }
 DataTable > .datatable--even-row { background: $surface; }
 DataTable > .datatable--cursor { background: $primary; color: $tdb-on-primary; text-style: bold; }
 DataTable > .datatable--hover { background: $panel; }
+DataTable > .grid--selection { background: $input-selection-background;
+    color: $input-selection-foreground; }
 #results DataTable > .datatable--cursor, DataPanel DataTable > .datatable--cursor {
     background: $panel; color: $text; }
 #results DataTable:focus > .datatable--cursor, DataPanel DataTable:focus > .datatable--cursor {

@@ -143,7 +143,7 @@ Solo busca en lo ya cargado.
 | Base | Abrir, Hacer activa, Nueva consola, Recargar, Copiar nombre. |
 | Tabla o vista | Abrir datos, `SELECT * ... LIMIT 100` en nueva consola, Contar filas, Ver DDL, Copiar (nombre, calificado, SELECT), Exportar datos…, Recargar, Propiedades, y bajo «Peligroso»: Vaciar (TRUNCATE) y Eliminar (DROP). |
 | Editor | Cortar, Copiar, Pegar, Seleccionar todo, Ejecutar, Ejecutar todo, Explain, Explain Analyze, Historial, Exportar. |
-| Resultados | Copiar celda, fila, columna, Copiar como (CSV, JSON), Ordenar, Siguiente página, Exportar. |
+| Resultados | Copiar celda, fila, columna, Copiar (formato por defecto), Copiar como, Cambiar formato de copia…, Ordenar, Siguiente página, Exportar. |
 
 Vaciar y Eliminar piden primero un modal propio (botón rojo, foco en Cancelar) y luego pasan por el guardia, que puede pedir otra confirmación o bloquear.
 
@@ -191,6 +191,38 @@ Las celdas con cambio y las filas nuevas salen en color de aviso; las filas marc
 Límites: no hay edición por lotes ni de columnas de otra tabla (JOIN).
 
 Si una acción va a cerrar una pestaña con cambios pendientes (cerrarla, desconectar, vaciar o eliminar la tabla, cambiar de base en PostgreSQL, editar o borrar la conexión), topodb pregunta antes. Declinar no hace nada.
+
+## Seleccionar y copiar
+
+Vale en los resultados del editor y en la cuadrícula de una tabla. La primera columna numera las filas.
+
+| Gesto | Selección |
+|---|---|
+| Arrastrar con el ratón, o `shift`+flechas, o `shift`+clic | Un bloque de celdas. |
+| Clic en el número de fila (`shift` para extender) | Filas completas. |
+| `alt`+clic en un encabezado (`shift` para extender) | Columnas completas (el clic simple sigue ordenando). |
+| `ctrl+a` | Todo lo cargado. |
+| Modo vim: `v` o `ctrl+v` bloque, `V` filas; `h j k l` extienden, `y` copia | Igual que arriba. |
+| `esc`, un clic o moverse sin `shift` | Quita la selección. |
+
+La barra dice «selección: 7 filas × 6 columnas». `ctrl+c` copia la selección (o la celda, sin encabezado, si no hay selección) con el **formato por defecto**; `c` y `C` siguen copiando la celda y la fila como texto.
+
+El formato se elige con el botón `CSV ▾` de cada cuadrícula o con clic derecho > «Cambiar formato de copia…», y se guarda en `theme.toml`:
+
+```toml
+[copy]
+format = "csv"    # csv, tsv, json, ndjson, markdown o insert
+headers = true    # encabezados en CSV y TSV
+null = ""         # texto de NULL en CSV, TSV y Markdown
+```
+
+Clic derecho > «Copiar como» copia con otro formato sin cambiar el predeterminado: la selección o, si no hay, todo lo cargado.
+
+- En CSV y TSV un texto que empieza con `=`, `+`, `-`, `@`, tabulador o retorno lleva una comilla delante, para que una hoja de cálculo no lo ejecute como fórmula.
+- **INSERT** lo genera la sesión (el mismo citado de la vista previa de cambios), así que la conexión debe estar abierta. En los resultados de una consulta no hay tabla: sale `mi_tabla` y hay que reemplazarlo. Fechas, decimales y valores anidados van como texto; en MongoDB eso incluye `ObjectId`.
+- Solo se copia lo cargado; si quedan páginas, se avisa. Tope: 100 000 celdas o 5 MB (para más, `Exportar`).
+- Lo copiado no se guarda en el historial ni en los registros.
+- En kitty `shift`+clic lo usa la terminal para su propia selección: usa arrastrar o `shift`+flechas.
 
 ## Ejecutar consultas
 
@@ -490,6 +522,8 @@ Reglas: nombres de tecla de Textual (`cmd` se escribe `super`); una tecla no pue
 | Mostrar u ocultar el panel de datos (`toggle_data_panel`) | `ctrl+shift+b`, `alt+d` |
 | Panel de datos: recargar (`data_reload`) | `alt+r` |
 | Panel de datos: página anterior / siguiente (`data_prev_page`, `data_next_page`) | `alt+left` / `alt+right` |
+| Copiar la selección con el formato por defecto (`copy_selection`) | `ctrl+c` (con foco en una cuadrícula) |
+| Seleccionar todo lo cargado (`select_all_cells`) | `ctrl+a` (con foco en una cuadrícula) |
 | Copiar celda (`copy_cell`) | `c` (con foco en resultados) |
 | Copiar fila (`copy_row`) | `C` |
 | Ordenar columna (`sort_column`) | `o` (o clic en el encabezado de resultados) |

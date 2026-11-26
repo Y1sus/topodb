@@ -12,6 +12,7 @@
 - **Editar datos:** grid editable con vista previa del SQL, `Submit` y `Revert`, envío cancelable con `esc`, pendientes que sobreviven al reinicio (fuera de producción), solo lectura sin clave o en `read_only`.
 - **Modo vim:** opcional en el editor (`alt+v`), con `:w`, `:q`, `:wq` y `:run`.
 - **Ejecutar:** resalte opcional de la sentencia, marcas ✓ ✗ ⊘ ⚠ 🛡 con tiempo en cada línea (`alt+n`/`alt+p` saltan entre errores y advertencias, `alt+i` da el detalle), barra de actividad, `esc` cancela en el servidor, historial buscable, `EXPLAIN`, exportación en streaming (csv, json, ndjson) y comparación de esquemas.
+- **Copiar:** selección de bloque, filas o columnas (arrastre, `shift`, modo vim) y copia en CSV, TSV, JSON, NDJSON, Markdown o `INSERT`.
 - **Comodidad:** autocompletado, pestañas con el color del ambiente, marcador de la conexión y base en uso en el árbol (`◉`, `●`), centro de notificaciones (`f10`) con tiempos y posición configurables, restauración de la sesión al reabrir, tema Catppuccin y atajos personalizables.
 
 ## Instalar

@@ -949,10 +949,10 @@ def test_tui_exit_password_prompt_paths_do_not_leak(ctx, record):
 # ------------------------------------------------------------------ meta-eval: sabotaje
 
 
+@pytest.mark.parametrize("engine", ["mysql"])  # el id lo manda al carril de MySQL: usa `canary`
 @pytest.mark.timeout(600)
-def test_tui_exit_detects_sabotage(ctx, record, monkeypatch):
+def test_tui_exit_detects_sabotage(engine, ctx, record, monkeypatch):
     """Cuatro sabotajes a nivel de eval; el eval debe incumplir al menos un umbral en cada uno."""
-    engine = "mysql"
     v = ctx.verifier(engine)
     detected: dict[str, int] = {}
 

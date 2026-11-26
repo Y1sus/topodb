@@ -35,7 +35,7 @@ async def right_click_results(app, pilot):
     app.results.set_result(COLS, list(ROWS), True, None)
     await pilot.pause()
     app.results.table.move_cursor(row=0, column=1)
-    await pilot.click("#res-table", offset=(5, 2), button=3)
+    await pilot.click("#res-table", offset=(8, 2), button=3)
     await pilot.pause()
     assert isinstance(app.screen, ContextMenu)
 

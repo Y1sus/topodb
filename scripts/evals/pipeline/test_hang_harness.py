@@ -1,5 +1,6 @@
 # Autor: Jesús Montalvo | jmontalvo_m@outlook.com
 # Puerta (sin Docker): marcas del registro recortado, vigilante de atascos y medición de teclas.
+import ast
 import asyncio
 import sys
 import time
@@ -121,3 +122,17 @@ def test_key_to_screen_detects_a_blocked_cursor_move():
 
 def test_key_to_screen_reports_a_key_without_effect_as_the_limit():
     assert measure(0.0, "up") == 1.0
+
+
+def test_exit_evals_that_write_tables_run_in_their_engine_lane():
+    """Sin motor en el id caen en el carril «misc», en paralelo con el que usa esas tablas."""
+    source = (EVALS / "e2e" / "test_tui_exit_eval.py").read_text(encoding="utf-8")
+    stray = [
+        fn.name
+        for fn in ast.parse(source).body
+        if isinstance(fn, ast.FunctionDef)
+        and fn.name.startswith("test_")
+        and "ctx.verifier(" in ast.get_source_segment(source, fn)
+        and "engine" not in [a.arg for a in fn.args.args]
+    ]
+    assert stray == []

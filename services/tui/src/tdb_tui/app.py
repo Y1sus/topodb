@@ -77,6 +77,7 @@ from tdb_tui.explain import (
 from tdb_tui.export_screen import ExportAllModal, ExportChoice
 from tdb_tui.files import slug, stamp, unique_path, write_text_unique
 from tdb_tui.flow import FlowResult, Gate, GateKind, Outcome, Request, describe_error, run_flow
+from tdb_tui.grid_copy import LABELS, GridCopy
 from tdb_tui.history_screen import PAGE as HISTORY_PAGE
 from tdb_tui.history_screen import HistoryScreen
 from tdb_tui.keymap import (
@@ -243,6 +244,7 @@ def default_loader(directory: Path) -> tuple[Config, dict[str, Policy]]:
 class TdbApp(
     ConnOps,
     ExecFeedback,
+    GridCopy,
     TableActions,
     TableEdits,
     SessionRestore,
@@ -668,6 +670,7 @@ class TdbApp(
         state = read_theme_file(self.config_path, self.available_themes, self._theme_env)
         retone = announce and state.harmonize != self.theme_state.harmonize
         self.theme_state = state
+        self.show_copy_format()
         self.icon_mode = state.icons
         if announce:
             self.call_after_refresh(self.refresh_panels)
@@ -1927,6 +1930,8 @@ class TdbApp(
             self.copy_row()
         elif msg.action.startswith("sort:"):
             self.sort_results(int(msg.action[5:]))
+        elif msg.action == "copy_format":
+            self.open_copy_formats("#res-copy-fmt")
 
     def sort_results(self, column: int, descending: bool | None = None) -> None:
         if not self.results.rows:
@@ -2460,7 +2465,12 @@ class TdbApp(
             return editor_items(self.keymap, engine)
         if kind == "results":
             res = self.results
-            return results_items(self.grid_keymap(), has_rows=bool(res.rows), has_more=res.has_more)
+            return results_items(
+                self.grid_keymap(),
+                has_rows=bool(res.rows),
+                has_more=res.has_more,
+                copy_label=LABELS[self.theme_state.copy.format],
+            )
         session = self.sessions.get(data.conn_id) if data is not None else None
         can_truncate, can_drop = self.can_quote(session, data) if data is not None else (True, True)
         items = tree_items(
@@ -2525,8 +2535,7 @@ class TdbApp(
             "copy_cell": self.copy_cell,
             "copy_row": self.copy_row,
             "copy_column": self.copy_column,
-            "copy_csv": lambda: self.copy_loaded("csv"),
-            "copy_json": lambda: self.copy_loaded("json"),
+            **self.copy_choices("results"),
             "sort_asc": lambda: self.sort_results(res.cursor_column(), descending=False),
             "sort_desc": lambda: self.sort_results(res.cursor_column(), descending=True),
             "next_page": self.action_next_page,
@@ -2716,8 +2725,10 @@ class TdbApp(
                 return
         elif kind in ("results", "data"):
             meta = event.style.meta
+            grid = self.grid_of(kind)
             if "row" in meta and "column" in meta:
-                target.move_cursor_to(meta["row"], meta["column"])
+                if not grid.contains(meta["row"], meta["column"]):  # el menú actúa sobre ella
+                    target.move_cursor_to(meta["row"], meta["column"])
         if kind == "data":
             self._data_menu(event.screen_x, event.screen_y)
             return

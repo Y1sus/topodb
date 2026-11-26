@@ -60,6 +60,8 @@ KEYMAP: dict[str, tuple[str, ...]] = {
     "copy_cell": ("c",),
     "copy_row": ("C",),
     "sort_column": ("o",),
+    "copy_selection": ("ctrl+c",),
+    "select_all_cells": ("ctrl+a",),
     "submit_edits": ("ctrl+s",),
     "revert_edits": ("ctrl+z",),
     "set_null": ("ctrl+0", "alt+0"),
@@ -105,6 +107,8 @@ DESCRIPTIONS: dict[str, str] = {
     "copy_cell": "Copiar celda",
     "copy_row": "Copiar fila",
     "sort_column": "Ordenar columna",
+    "copy_selection": "Copiar la selección con el formato por defecto",
+    "select_all_cells": "Cuadrícula: seleccionar todo lo cargado",
     "submit_edits": "Datos: enviar cambios (editar celda: F2, Enter o doble clic)",
     "revert_edits": "Datos: descartar cambios pendientes",
     "set_null": "Datos: poner NULL en la celda que se edita",
@@ -116,7 +120,10 @@ FOOTER: frozenset[str] = frozenset(
 TABLE_ACTIONS: tuple[str, ...] = ("copy_cell", "copy_row", "sort_column")
 DATA_ACTIONS: tuple[str, ...] = ("data_reload", "data_prev_page", "data_next_page")
 EDIT_ACTIONS: tuple[str, ...] = ("submit_edits", "revert_edits", "set_null")
-SOFT_ACTIONS: frozenset[str] = frozenset(TABLE_ACTIONS + DATA_ACTIONS + EDIT_ACTIONS)
+SELECT_ACTIONS: tuple[str, ...] = ("copy_selection", "select_all_cells")
+SOFT_ACTIONS: frozenset[str] = frozenset(
+    TABLE_ACTIONS + DATA_ACTIONS + EDIT_ACTIONS + SELECT_ACTIONS
+)
 
 
 def make_bindings(

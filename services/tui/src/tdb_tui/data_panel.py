@@ -25,7 +25,14 @@ from textual.widgets import Button, DataTable, Input, Static
 
 from tdb_tui.data_model import STUB_LABEL, TableTab
 from tdb_tui.grid_edit import CellEditor, EditBar
-from tdb_tui.keymap import DATA_ACTIONS, EDIT_ACTIONS, TABLE_ACTIONS, make_bindings
+from tdb_tui.grid_select import SelectableTable, size_text
+from tdb_tui.keymap import (
+    DATA_ACTIONS,
+    EDIT_ACTIONS,
+    SELECT_ACTIONS,
+    TABLE_ACTIONS,
+    make_bindings,
+)
 from tdb_tui.model import NULL_CELL, cell_text, display
 from tdb_tui.tab_label import TabInfo, tab_label
 from tdb_tui.ui import ActionButton, icon_of, muted, tdb_color
@@ -176,10 +183,10 @@ class DataTabBar(Widget):
                 return
 
 
-class DataGrid(DataTable):
+class DataGrid(SelectableTable):
     """Cuadrícula de datos; copia, páginas y envío o descarte de cambios por teclado."""
 
-    BINDINGS = make_bindings(TABLE_ACTIONS[:2] + DATA_ACTIONS + EDIT_ACTIONS[:2])
+    BINDINGS = make_bindings(TABLE_ACTIONS[:2] + DATA_ACTIONS + EDIT_ACTIONS[:2] + SELECT_ACTIONS)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -195,7 +202,7 @@ class DataGrid(DataTable):
             self.vim_keys.reset()
             return
         command = self.vim_keys.handle(self, event)
-        if not command:
+        if not command or self.vim_command(command):
             return
         if command in VIM_HINTS:
             self.app.notify(VIM_HINTS[command], severity="warning", timeout=3)
@@ -214,8 +221,9 @@ class DataGrid(DataTable):
             return
         event.prevent_default()
         meta = event.style.meta
-        if meta.get("row", -1) >= 0 and meta.get("column", -1) >= 0:
-            self.cursor_coordinate = Coordinate(meta["row"], meta["column"])
+        row, column = meta.get("row", -1), meta.get("column", -1)
+        if row >= 0 and column >= 0 and not self.contains(row, column):
+            self.cursor_coordinate = Coordinate(row, column)
 
     def action_copy_cell(self) -> None:
         self._ask("copy_cell")
@@ -281,6 +289,7 @@ class DataPanel(Vertical):
             yield ActionButton("Copiar celda", id="d-copy-cell")
             yield ActionButton("Copiar fila", id="d-copy-row")
             yield ActionButton("Exportar…", id="d-export")
+            yield ActionButton("CSV ▾", id="d-copy-fmt", tooltip="Formato de copia por defecto")
         yield EditBar(id="d-editbar", classes="d-buttons")
         yield DataGrid(id="d-table", cursor_type="cell", zebra_stripes=True)
         yield Static("", id="d-status", markup=False)
@@ -364,18 +373,26 @@ class DataPanel(Vertical):
             grid.move_cursor(row=0, column=0)
         elif tab is not None and tab.columns:
             grid.add_columns(*[c.name for c in tab.columns])
-            grid.add_rows(
-                [
-                    tuple(self._cell(tab, r, c) for c in range(len(tab.columns)))
-                    for r in range(tab.view_rows)
-                ]
-            )
+            first = tab.page * tab.page_size
+            for r in range(tab.view_rows):
+                grid.add_row(
+                    *(self._cell(tab, r, c) for c in range(len(tab.columns))),
+                    label=str(first + r + 1) if r < len(tab.rows) else "+",
+                )
             if tab.view_rows:
                 grid.move_cursor(
                     row=min(row, tab.view_rows - 1), column=min(col, len(tab.columns) - 1)
                 )
-        self.query_one("#d-status", Static).update(tab.status() if tab else "Sin tabla abierta")
+        self.show_status()
         self._sync_buttons(tab)
+
+    def show_status(self) -> None:
+        """Estado de la página y, si la hay, el tamaño de la selección (misma altura)."""
+        tab = self.current
+        text = tab.status() if tab else "Sin tabla abierta"
+        if rect := self.grid.selection_rect():
+            text = f"selección: {size_text(rect)} | {text}"
+        self.query_one("#d-status", Static).update(text)
 
     def _cell(self, tab: TableTab, row: int, col: int) -> Text | str:
         """Celda con su estado: pendiente (color de aviso), fila borrada (tachada) o nueva."""
@@ -559,6 +576,7 @@ class DataPanel(Vertical):
             "d-copy-cell": "copy_cell",
             "d-copy-row": "copy_row",
             "d-export": "export",
+            "d-copy-fmt": "copy_format",
             "d-submit": "submit_edits",
             "d-revert": "revert_edits",
             "d-add": "add_row",

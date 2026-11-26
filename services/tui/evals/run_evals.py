@@ -40,7 +40,7 @@ from tdb_session.api import (  # noqa: E402
 )
 from tdb_tui.export_screen import ExportAllModal  # noqa: E402
 from tdb_tui.flow import Outcome, Request, run_flow  # noqa: E402
-from tdb_tui.keymap import DATA_ACTIONS, EDIT_ACTIONS, KEYMAP  # noqa: E402
+from tdb_tui.keymap import DATA_ACTIONS, EDIT_ACTIONS, KEYMAP, SELECT_ACTIONS  # noqa: E402
 from tdb_tui.screens import BlockedModal, ConfirmRunModal, HelpModal, PasswordModal  # noqa: E402
 from textual import events  # noqa: E402
 from textual.widgets import Button, Checkbox, Input  # noqa: E402
@@ -864,7 +864,15 @@ INVALID_POOL = (
     "ctrl+bogus cmd+enter f99 ctrl+ctrl+a hyper+meta+ ctrl+nopeitor super+superkey "
     "banana+f5 ctrl+f25 shift+return2"
 ).split()
-SOFT_ONLY = ("copy_cell", "copy_row", "sort_column", "cancel_run", *DATA_ACTIONS, *EDIT_ACTIONS)
+SOFT_ONLY = (
+    "copy_cell",
+    "copy_row",
+    "sort_column",
+    "cancel_run",
+    *DATA_ACTIONS,
+    *EDIT_ACTIONS,
+    *SELECT_ACTIONS,
+)
 GLOBAL_ONLY = [a for a in KEYMAP if a not in SOFT_ONLY]
 
 

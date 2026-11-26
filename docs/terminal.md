@@ -22,6 +22,7 @@ topodb se probó en kitty 0.51 dentro de tmux 3.8 (Linux). En Mac aplica lo mism
 | Historial / EXPLAIN / EXPLAIN ANALYZE | `f9` / `f7` / `shift+f7` | |
 | Pestaña anterior / siguiente | `ctrl+pageup` / `ctrl+pagedown` | Sin verificar bajo tmux; si no responden, usa el ratón sobre las pestañas |
 | Menú contextual | clic derecho | Editor, resultados, árbol y panel de datos |
+| Copiar la selección | `ctrl+c` | Con el foco en una cuadrícula; kitty usa `shift`+clic para su propia selección |
 | Salir | `ctrl+q` | Pide confirmación con transacción abierta |
 
 Las `ctrl+shift+…` (`ctrl+shift+e`, `ctrl+shift+d`, `ctrl+shift+f`, `ctrl+shift+b`) exigen protocolo de teclado extendido (kitty lo tiene); si no llegan, usa la paleta. La lista completa y cómo cambiarla está en [USO.md](USO.md#atajos).

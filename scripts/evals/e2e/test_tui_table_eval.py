@@ -788,8 +788,8 @@ async def scenario_open_data(ctx) -> Card:
         want_p2 = await off(want_rows, ctx, BIG, "", "id", 100, 100)
         card.ok("page2_rows_equal_server_window", [tuple(r) for r in big.rows] == want_p2)
 
-        # copiar celda y fila con los botones reales
-        await t.pilot.click("#d-table", offset=(2, 3))
+        # copiar celda y fila con los botones reales (x=8: pasada la columna del número de fila)
+        await t.pilot.click("#d-table", offset=(8, 3))
         await t.sleep(0.2)
         row_idx = panel.grid.cursor_row
         await press(t, "#d-copy-cell")

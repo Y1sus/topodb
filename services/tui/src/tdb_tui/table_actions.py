@@ -27,6 +27,7 @@ from tdb_tui.data_panel import DataPanel
 from tdb_tui.export_screen import ExportAllModal
 from tdb_tui.files import slug, stamp
 from tdb_tui.flow import Request, describe_error
+from tdb_tui.grid_copy import LABELS
 from tdb_tui.menu import ContextMenu, data_items
 from tdb_tui.model import columns_word, is_mongo, tables_word
 from tdb_tui.schema_tree import ConnectionTree, NodeData, TreeSearchBar
@@ -444,6 +445,9 @@ class TableActions:
         panel = self.data_panel
         tab = panel.current
         action = msg.action
+        if action == "copy_format":
+            self.open_copy_formats("#d-copy-fmt")  # type: ignore[attr-defined]
+            return
         if action.startswith("tab:"):
             panel.activate(int(action[4:]))
             return
@@ -607,6 +611,7 @@ class TableActions:
         items = data_items(
             self.grid_keymap(),  # type: ignore[attr-defined]
             has_rows=bool(tab and tab.rows),
+            copy_label=LABELS[self.theme_state.copy.format],  # type: ignore[attr-defined]
             has_prev=bool(tab and tab.can_prev()),
             has_next=bool(tab and tab.can_next()),
             editable=bool(tab and tab.loaded and not tab.edit_state()[1]),
@@ -631,7 +636,9 @@ class TableActions:
         panel = self.data_panel
         if choice is None:
             return
-        if choice == "copy_cell":
+        if action := self.copy_choices("data").get(choice):  # type: ignore[attr-defined]
+            action()
+        elif choice == "copy_cell":
             self._copy_data(panel.cell_text(), "No hay celda seleccionada")
         elif choice == "copy_row":
             self._copy_data(panel.row_text(), "No hay fila seleccionada")

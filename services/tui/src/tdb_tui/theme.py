@@ -16,8 +16,9 @@ import os
 import re
 import tomllib
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 from rich.style import Style
 from tdb_config import ConfigError
@@ -659,6 +660,18 @@ class NotifyConfig:
         return dict(self.timeouts).get(severity)
 
 
+COPY_CHOICES = ("csv", "tsv", "json", "ndjson", "markdown", "insert")
+
+
+@dataclass(frozen=True)
+class CopyPrefs:
+    """`[copy]` de `theme.toml`: formato por defecto, encabezados y texto de NULL."""
+
+    format: str = "csv"
+    headers: bool = True
+    null: str = ""
+
+
 @dataclass(frozen=True)
 class ThemeState:
     """Tema e iconos efectivos y, si el archivo falló, el error (entonces valen los de fábrica)."""
@@ -672,7 +685,34 @@ class ThemeState:
     restore_production_text: bool = False
     harmonize: bool = True
     editor_mode: str = "normal"
+    copy: CopyPrefs = field(default_factory=CopyPrefs)
     restore_unknown: bool = False  # archivo inválido sin preferencia clara: no restaurar ni guardar
+
+
+def _parse_copy(value: object, text: str, file: str) -> CopyPrefs:
+    if not isinstance(value, dict):
+        raise ConfigError(file, _line_of(text, "copy"), "copy", "debe ser una tabla")
+    prefs: dict[str, Any] = {}
+    for key, item in value.items():
+        line = _section_line(text, "copy", key)
+        if key == "format":
+            if item not in COPY_CHOICES:
+                choices = ", ".join(COPY_CHOICES)
+                raise ConfigError(file, line, "copy.format", f"debe ser uno de: {choices}")
+        elif key == "headers":
+            if not isinstance(item, bool):
+                raise ConfigError(file, line, "copy.headers", "debe ser true o false")
+        elif key == "null":
+            if not isinstance(item, str) or len(item) > 32:
+                raise ConfigError(
+                    file, line, "copy.null", "debe ser un texto de hasta 32 caracteres"
+                )
+        else:
+            raise ConfigError(
+                file, line, f"copy.{key}", "clave desconocida (format, headers, null)"
+            )
+        prefs[key] = item
+    return CopyPrefs(**prefs)
 
 
 def _parse_editor(value: object, text: str, file: str) -> str:
@@ -803,6 +843,8 @@ def parse_theme_all(
             _parse_environments(value, text, file)
         elif key == "editor":
             _parse_editor(value, text, file)
+        elif key == "copy":
+            _parse_copy(value, text, file)
         elif key in flags:
             if not isinstance(value, bool):
                 raise ConfigError(file, line, key, "debe ser true o false")
@@ -813,7 +855,7 @@ def parse_theme_all(
                 line,
                 key,
                 "clave desconocida (usa theme, icons, restore, restore_production_text, "
-                "[notifications], [environments] o [editor])",
+                "[notifications], [environments], [editor] o [copy])",
             )
     return theme, icons, notify, flags["restore"], flags["restore_production_text"]
 
@@ -863,6 +905,7 @@ def read_theme_file(
     theme, icons, error, notify = DEFAULT_THEME, "unicode", None, NotifyConfig()
     restore, restore_prod, harmonize = True, False, True
     editor_mode = "normal"
+    copy = CopyPrefs()
     raw_text: str | None = None
     unknown = False
     try:
@@ -872,6 +915,7 @@ def read_theme_file(
             tomllib.loads(raw_text).get("environments", {}), raw_text, THEME_FILE
         )
         editor_mode = _parse_editor(tomllib.loads(raw_text).get("editor", {}), raw_text, THEME_FILE)
+        copy = _parse_copy(tomllib.loads(raw_text).get("copy", {}), raw_text, THEME_FILE)
     except FileNotFoundError:
         pass
     except ConfigError as exc:
@@ -884,6 +928,7 @@ def read_theme_file(
         unknown = wanted is None
         restore, restore_prod, harmonize = bool(wanted), False, True
         editor_mode = "normal"
+        copy = CopyPrefs()
     forced = env.get(ICONS_ENV, "").strip().lower()
     if forced in ICON_MODES:
         icons = forced
@@ -899,6 +944,7 @@ def read_theme_file(
         restore_prod,
         harmonize,
         editor_mode,
+        copy,
         unknown,
     )
 
@@ -947,38 +993,59 @@ def persist_theme(config_dir: Path, name: str, valid: Collection[str]) -> str | 
     return _rewrite_theme(config_dir, valid, edit, "el tema")
 
 
-def _set_editor_mode(text: str, mode: str) -> str:
-    """Cambia solo `[editor] mode`; si el resultado no es exactamente eso, `ConfigError`."""
+def _set_key(text: str, section_name: str, key: str, literal: str, expected: object) -> str:
+    """Cambia solo `[sección] clave`; si el resultado no es exactamente eso, `ConfigError`."""
     lines = text.splitlines(keepends=True)
-    value = re.compile(r"""^(\s*(?:editor\s*\.\s*)?mode\s*=\s*)("[^"]*"|'[^']*')""")
+    value = re.compile(
+        rf"""^(\s*(?:{section_name}\s*\.\s*)?{key}\s*=\s*)("(?:\\.|[^"\\])*"|'[^']*'|true|false)"""
+    )
     header, section = None, ""
     for i, line in enumerate(lines):
         if line.lstrip().startswith("["):
             section = line.split("#")[0].strip().strip("[] ")
-            if section == "editor":
+            if section == section_name:
                 header = i
             continue
         found = value.match(line)
-        dotted = found is not None and "editor" in found.group(1)
-        if found and ((section == "editor" and not dotted) or (not section and dotted)):
-            lines[i] = f'{found.group(1)}"{mode}"{line[found.end() :]}'
+        dotted = found is not None and section_name in found.group(1)
+        if found and ((section == section_name and not dotted) or (not section and dotted)):
+            lines[i] = f"{found.group(1)}{literal}{line[found.end() :]}"
             break
     else:
         if header is not None:
             if not lines[header].endswith("\n"):
                 lines[header] += "\n"
-            lines.insert(header + 1, f'mode = "{mode}"\n')
+            lines.insert(header + 1, f"{key} = {literal}\n")
         else:
             gap = "" if not text else ("\n" if text.endswith("\n") else "\n\n")
-            lines.append(f'{gap}[editor]\nmode = "{mode}"\n')
+            lines.append(f"{gap}[{section_name}]\n{key} = {literal}\n")
     out = "".join(lines)
+    refused = ConfigError(THEME_FILE, None, section_name, "no se puede reescribir esa forma")
     try:
         before, after = tomllib.loads(text), tomllib.loads(out)
     except tomllib.TOMLDecodeError as exc:
-        raise ConfigError(THEME_FILE, None, "editor", "no se puede reescribir esa forma") from exc
-    if after != {**before, "editor": {**before.get("editor", {}), "mode": mode}}:
-        raise ConfigError(THEME_FILE, None, "editor", "no se puede reescribir esa forma")
+        raise refused from exc
+    table = {**before.get(section_name, {}), key: expected}
+    if after != {**before, section_name: table}:
+        raise refused
     return out
+
+
+def _set_editor_mode(text: str, mode: str) -> str:
+    return _set_key(text, "editor", "mode", f'"{mode}"', mode)
+
+
+def persist_copy_pref(
+    config_dir: Path, key: str, value: str | bool, valid: Collection[str]
+) -> str | None:
+    """Guarda `[copy] format` o `headers` sin tocar el resto; devuelve el error o `None`."""
+    literal = ("true" if value else "false") if isinstance(value, bool) else f'"{value}"'
+    return _rewrite_theme(
+        config_dir,
+        valid,
+        lambda text: _set_key(text, "copy", key, literal, value),
+        "el formato de copia",
+    )
 
 
 def persist_editor_mode(config_dir: Path, mode: str, valid: Collection[str]) -> str | None:

@@ -16,11 +16,13 @@ Orden propuesto tras cerrar 7.3. Cada paso lleva pruebas de puerta, evals y eval
 **3. Cierre.** `scripts/gate.sh --full`, `pre-commit run --all-files` y `python3 scripts/scan_sensitive.py`; los commits (Conventional Commits en español, sin atribución) y el `git push` los ejecuta Jesús. No hay commits posteriores a `1fbd95b`.
 
 **4. Hallazgos del pase de Docker sin atender.**
-- Intermitentes: `test_tui_table_rapid_loads_are_serialized[postgresql]` (3 fallos y 1 verde, sin detalle) y `rotated_stored_password[mariadb]` (1 fallo).
+- Intermitentes: ver abajo.
 - RESUELTO (2026-11-26): clic en `‹` y `›` activa la pestaña oculta de ese lado.
 - RESUELTO (2026-11-26): desconectar, vaciar o eliminar una tabla, cambiar de base en PostgreSQL y editar o borrar la conexión preguntan antes de perder cambios pendientes (`test_tui_pending_close.py`).
 
-**5. Siguientes mejoras:** P8 (indicador del modo vim abajo a la derecha) y P7 (selección múltiple y copiar con formato). El tema no se toca (decidido por Jesús, 2026-11-26).
+**5. Mejoras:** P8 y la primera entrega de P7 hechas (2026-11-26); queda el segundo paso de P7. El tema no se toca (decidido por Jesús).
+
+**Intermitentes del punto 4:** `rapid_loads[postgresql]` y `rotated_stored_password[mariadb]` no se reprodujeron (5 de 5 corridas en verde cada uno, 2026-11-26). `rapid_loads` moría por tiempo, igual que el cuelgue al salir ya corregido; no está demostrado que fuera la misma causa.
 
 ---
 
@@ -154,7 +156,9 @@ Hoy solo se importan conexiones; hay que poder crear, editar, duplicar y elimina
 
 **Temas (HECHO en el stage, 2026-11-25; cerrado, no se tocan más).** El contenido se pintaba con el escalón claro de Textual (mocha `#313244` en lugar de `#1e1e2e`): ahora cada tema usa su fondo original, con árbol más oscuro. Sintaxis propia en Dracula, Tokyo Night, Nord y Gruvbox, y números SQL con su color.
 
-## P7. Selección múltiple en las cuadrículas y copia con formato por defecto (pedido por Jesús, próximo)
+## P7. Selección múltiple en las cuadrículas y copia con formato por defecto (pedido por Jesús)
+**Estado: primera entrega HECHA (2026-11-26)** (`grid_select.py`, `grid_copy.py`, `render_selection` en `export`, `[copy]` en `theme.toml`; `test_tui_grid_copy.py` y el caso real `test_tui_flows_grid_copy` en MySQL y PostgreSQL, dentro del humo, con tmux aislado). **Pendiente (segundo paso):** `ctrl`+clic no contiguo, agregados numéricos, filtrar por selección, «Poner NULL» y «Borrar filas» sobre la selección; probar a mano en kitty `shift`+clic (kitty lo usa para su propia selección), el arrastre y `alt`+clic en el encabezado.
+
 Hoy solo se copia una celda, una fila o una columna. Falta seleccionar un conjunto, como en DataGrip (selección rectangular y «Copiar con el extractor de datos», formato CSV o JSON), en los resultados del editor y en la cuadrícula de una tabla.
 
 **Selección**
@@ -198,10 +202,10 @@ Pedido original: mover el modo de la barra de contexto a la esquina inferior der
 ---
 # Estado (2026-11-26)
 
-Todo lo posterior a `1fbd95b` está en el stage, sin commit: modo vim (`vimedit` y tui), vim en árbol y cuadrículas, foco visible, árbol ocultable, temas sobre su fondo original, contrato v7, evals nuevos, la corrección del cuelgue, `scripts/scan_sensitive.py` y documentación. Sigue: commits de Jesús y después los hallazgos del punto 4, P8 y P7.
+Todo lo posterior a `1fbd95b` está sin commit. `.git/plan-commits/commit.sh` crea los commits por grupos (lo ejecuta Jesús). Sigue: segundo paso de P7 y las notas «pendiente» de P2b (destello de pestaña, Ejecutar que pasa a Detener, tiempos de `Tx`), P3 (restaurar marcas y avisos, base por consola) y P4 (reordenar pestañas).
 
 Las notas «eval real pendiente» de P1 a P6 ya tienen al menos un caso en `scripts/evals/e2e/test_tui_flows_eval.py`; no se ha cotejado cada lista de aceptación.
 
 ## Pendientes tuyos
-- Verificar en kitty con tmux: `alt+v`, `alt+shift+r`, `alt+h/j/k/l`, `alt+c`, `alt+0` y los clics en `⇤`/`⇥`.
+- Verificar en kitty con tmux: `alt+v`, `alt+shift+r`, `alt+h/j/k/l`, `alt+c`, `alt+0`, los clics en `⇤`/`⇥`, `shift`+flechas, `shift`+clic, arrastre, `alt`+clic en un encabezado y `ctrl+c` en una cuadrícula.
 - Decidir licencia y visibilidad del repo; revisar el CI de GitHub y probar en Mac.

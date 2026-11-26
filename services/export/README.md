@@ -1,5 +1,5 @@
 <!-- Autor: Jesús Montalvo | jmontalvo_m@outlook.com -->
-<!-- Servicio export: exporta un resultado completo a CSV, JSON o NDJSON en streaming. -->
+<!-- Servicio export: exporta resultados a CSV, JSON o NDJSON en streaming y serializa selecciones. -->
 # export
 
 Escribe un resultado completo (todas las páginas de una consulta) a un archivo con memoria acotada por página. Solo stdlib; los tipos `QueryResult` y `Column` vienen de `contracts`. No edita `services/tui` (que exporta solo las filas ya cargadas).
@@ -84,6 +84,33 @@ Un tipo raro nunca lanza. Surrogates sueltos en texto se escriben como `?`.
 
 `formula_guard=True` antepone `'` a las celdas CSV de texto (y a los nombres de columna) que empiezan con `=`, `+`, `-`, `@`, tab o CR, para evitar inyección de fórmulas en hojas de cálculo. No toca números (`-5` entero, float o `Decimal` se escribe tal cual), solo valores `str`. Por defecto es `False` (el archivo reproduce el dato exacto); la tui debería activarlo al exportar para abrir en hojas de cálculo. No afecta a JSON/NDJSON.
 
+## Copiar una selección (portapapeles)
+
+```python
+from tdb_export import COPY_FORMATS, render_selection
+
+COPY_FORMATS == ("csv", "tsv", "json", "ndjson", "markdown")
+render_selection(columns, rows, fmt, *, headers=True, null_text="", guard=False) -> str
+```
+
+Serializa en memoria un conjunto pequeño de filas (`columns: Sequence[str]`, `rows: Sequence[Sequence[Any]]`). Usa las mismas conversiones que la exportación a archivo (ver «Tipos»). `FORMATS` no cambia: `tsv` y `markdown` solo existen aquí.
+
+La salida no añade salto de línea final y separa las líneas con `\n` en todos los formatos. Los saltos dentro de un valor se conservan entre comillas en CSV/TSV. Los surrogates sueltos salen como `?`.
+
+| Formato | Contenido | `headers` | `null_text` | `guard` | Sin filas |
+|---|---|---|---|---|---|
+| `csv` | comillas del módulo `csv` | sí | sí | sí | cabecera (cadena vacía sin ella) |
+| `tsv` | igual con tabulador; va entre comillas el valor con tabulador, `\r`, `\n` o comilla | sí | sí | sí | cabecera (cadena vacía sin ella) |
+| `json` | array de objetos, un objeto por línea; NULL es `null` | ignora | ignora | ignora | `[]` |
+| `ndjson` | un objeto por línea | ignora | ignora | ignora | cadena vacía |
+| `markdown` | tabla GitHub | siempre presente | sí; si es `""` usa `NULL` | ignora | cabecera y separador |
+
+- `guard` es el mismo de `formula_guard`: actúa sobre valores de texto y encabezados. **No se aplica a `null_text`**: lo elige el usuario, no viene de la base, y representaciones comunes como `-` quedarían como `'-`. Un `null_text` con delimitador, comilla o salto sí va entre comillas.
+- Con una sola columna, una celda vacía (NULL con `null_text=""`, o texto vacío) sale como `""`, igual que en el archivo: así el módulo `csv` distingue una fila vacía de ninguna fila.
+- `markdown` escapa `\` como `\\` y `|` como `\|` en valores, encabezados y `null_text`. `\r\n`, `\r`, `\n` y los demás separadores de línea de `str.splitlines` (U+2028 incluido) pasan a `<br>`. No escapa HTML ni otra sintaxis Markdown: el visor interpreta `<b>`, `**x**` o enlaces que traiga un valor. GitHub recorta los espacios de los extremos de cada celda.
+- `columns` vacío, `fmt` desconocido o una fila con distinto número de valores: `ExportError`, sin salida parcial.
+- No impone tope de tamaño: lo aplica quien copia.
+
 ## Límites
 
 - Memoria: una página del driver más un trozo de 1000 filas convertidas. No se acumulan filas. Medido: pico de tracemalloc menor de 3 MB con 300 000 filas; 2 000 000 filas a CSV sin crecer el RSS (eval, límite 50 MB).
@@ -97,4 +124,4 @@ uv run pytest services/export -q -n 8              # puerta (~2 s)
 uv run python services/export/evals/run_evals.py   # eval completo con rendimiento (~3 s)
 ```
 
-`evals/run_evals.py`: 300 casos aleatorios (semilla fija) con valores hostiles, los 3 formatos, relectura con un parser independiente (CSV con parser RFC 4180 propio, JSON con `json`), ausencia de temporales, errores y cancelaciones inyectados, más 2 000 000 filas con pico < 50 MB (solo en `main()`, en un subproceso). Umbral 100 %. Resultados en `evals/results.jsonl` (ignorado por git).
+`evals/run_evals.py`: 300 casos aleatorios (semilla fija) con valores hostiles, los 3 formatos de archivo, una selección hostil en cada formato de portapapeles, relectura con un parser independiente (CSV con parser RFC 4180 propio, JSON con `json`), ausencia de temporales, errores y cancelaciones inyectados, más 2 000 000 filas con pico < 50 MB (solo en `main()`, en un subproceso). Umbral 100 %. Resultados en `evals/results.jsonl` (ignorado por git).
