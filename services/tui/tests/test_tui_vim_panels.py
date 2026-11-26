@@ -514,7 +514,7 @@ def test_ctrl_avpag_alterna_resultados_y_mensajes_con_el_foco_ahi(tmp_path):
             app.query_one("#res-table").focus()
             await pilot.pause()
             for pane, target in (("msg-pane", "msglog"), ("res-pane", "res-table")):
-                await pilot.press("ctrl+pagedown")
+                await pilot.press("alt+ctrl+right")
                 await settle(app, pilot)
                 assert tabs.active == pane
                 assert app.focused.id == target

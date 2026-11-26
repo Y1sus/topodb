@@ -82,10 +82,10 @@ def test_ctrl_pagedown_y_pageup_recorren_editores_y_pestanas_de_datos(tmp_path):
         async with app.run_test(size=(200, 40)) as pilot:
             await app.action_new_tab()
             await settle(app, pilot)
-            await pilot.press("ctrl+pagedown")
+            await pilot.press("alt+ctrl+right")
             await pilot.pause()
             assert app.editors.active == "tab-1"  # circular: de la última a la primera
-            await pilot.press("ctrl+pageup")
+            await pilot.press("alt+ctrl+left")
             await pilot.pause()
             assert app.editors.active == "tab-2"
             await open_conn(app, pilot, "loc")
@@ -98,9 +98,9 @@ def test_ctrl_pagedown_y_pageup_recorren_editores_y_pestanas_de_datos(tmp_path):
             panel = app.data_panel
             panel.grid.focus()
             assert panel.active == 1
-            await pilot.press("ctrl+pagedown")
+            await pilot.press("alt+ctrl+right")
             assert panel.active == 0
-            await pilot.press("ctrl+pageup")
+            await pilot.press("alt+ctrl+left")
             assert panel.active == 1
 
     run(go())

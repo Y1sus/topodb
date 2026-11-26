@@ -375,8 +375,8 @@ Los CSV protegen contra inyección de fórmulas (las celdas que empiezan con `=`
 | Tecla | Efecto |
 |---|---|
 | `ctrl+n` / `ctrl+w` | Nueva consola / cerrar pestaña |
-| `ctrl+pageup` / `ctrl+pagedown` | Pestaña anterior / siguiente (circular; en editores, o en las de datos con el foco en el panel) |
-| `ctrl+shift+pageup` / `ctrl+shift+pagedown` (o paleta > «Mover pestaña…») | Mover la pestaña a la izquierda o la derecha; la consola conserva texto, deshacer y marcas |
+| `ctrl+alt+←` / `ctrl+alt+→` | Pestaña anterior / siguiente (circular; en editores, o en las de datos con el foco en el panel) |
+| `ctrl+alt+shift+←` / `ctrl+alt+shift+→` (o paleta > «Mover pestaña…») | Mover la pestaña a la izquierda o la derecha; la consola conserva texto, deshacer y marcas |
 
 Las pestañas de editor se llaman `Consulta N [conexión]`, van pintadas con el color del ambiente y llevan icono, `●` si el texto cambió y `×`. La activa lleva subrayado en el color del ambiente. Las de datos usan `▦` (tabla) o `◫` (vista) y `●` mientras hay filtros sin aplicar. En producción o con política `read_only`, la barra de estado y el borde del editor toman el color del ambiente y dicen «SOLO LECTURA».
 
@@ -513,9 +513,9 @@ Reglas: nombres de tecla de Textual (`cmd` se escribe `super`); una tecla no pue
 | Cancelar ejecución, exportación o envío de cambios (`cancel_run`) | `esc` |
 | Nueva pestaña (`new_tab`) | `ctrl+n` |
 | Cerrar pestaña (`close_tab`) | `ctrl+w` |
-| Pestaña anterior (`prev_tab`) | `ctrl+pageup` |
-| Pestaña siguiente (`next_tab`) | `ctrl+pagedown` |
-| Mover la pestaña a la izquierda / derecha (`move_tab_left`, `move_tab_right`) | `ctrl+shift+pageup` / `ctrl+shift+pagedown` |
+| Pestaña anterior (`prev_tab`) | `ctrl+alt+left` |
+| Pestaña siguiente (`next_tab`) | `ctrl+alt+right` |
+| Mover la pestaña a la izquierda / derecha (`move_tab_left`, `move_tab_right`) | `ctrl+alt+shift+left` / `ctrl+alt+shift+right` |
 | Centro de notificaciones (`notifications`) | `f10` |
 | Editor: siguiente sentencia con ✗ o ⚠ (`next_mark`) | `alt+n` |
 | Editor: sentencia anterior con ✗ o ⚠ (`prev_mark`) | `alt+p` |

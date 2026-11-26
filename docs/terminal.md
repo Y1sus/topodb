@@ -20,9 +20,9 @@ topodb se probó en kitty 0.51 dentro de tmux 3.8 (Linux). En Mac aplica lo mism
 | Detalle de la marca de la línea | `alt+i` | Foco en el editor |
 | Reconectar | `ctrl+r`, `alt+shift+r` | En modo vim, con el foco en el editor, `ctrl+r` es rehacer; ver [abajo](#modo-vim-y-teclas-alt) |
 | Historial / EXPLAIN / EXPLAIN ANALYZE | `f9` / `f7` / `shift+f7` | |
-| Pestaña anterior / siguiente | `ctrl+pageup` / `ctrl+pagedown` | Sin verificar bajo tmux; si no responden, usa el ratón sobre las pestañas |
+| Pestaña anterior / siguiente | `ctrl+alt+←` / `ctrl+alt+→` | Llegan por tmux 3.8 con `extended-keys`; kitty 0.51 no las usa (las suyas son `ctrl+shift+←/→`) |
 | Menú contextual | clic derecho | Editor, resultados, árbol y panel de datos |
-| Mover pestaña | `ctrl+shift+pageup` / `ctrl+shift+pagedown` | Teclado extendido; si no llega, paleta > «Mover pestaña…» |
+| Mover pestaña | `ctrl+alt+shift+←` / `ctrl+alt+shift+→` | Igual; si tu escritorio las captura, paleta > «Mover pestaña…» |
 | Copiar la selección | `ctrl+c` | Con el foco en una cuadrícula; kitty usa `shift`+clic para su propia selección |
 | Salir | `ctrl+q` | Pide confirmación con transacción abierta |
 

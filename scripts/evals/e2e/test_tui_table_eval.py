@@ -636,9 +636,9 @@ async def scenario_open_data(ctx) -> Card:
         )
         card.num("hostile_page_rows", len(grid_cells(panel)), "==", HOSTILE_N)
 
-        # dos títulos largos no caben juntos: ctrl+pageup trae la pestaña que quedó fuera de vista
+        # dos títulos largos no caben juntos: ctrl+alt+← trae la pestaña que quedó fuera de vista
         panel.grid.focus()
-        await t.press("ctrl+pageup")
+        await t.press("alt+ctrl+left")
         card.ok("ctrl_pageup_switches_data_tab", await soft_until(t, lambda: panel.active == 0, 10))
         # con la terminal ancha caben las dos: clic real en cada una
         await t.pilot.resize_terminal(WIDE, SIZE[1])

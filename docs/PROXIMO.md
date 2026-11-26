@@ -103,9 +103,9 @@ Archivo de estado propio (`session.toml`, directorio de estado `~/.local/state/t
 - Aceptación: cerrar con 3 consolas, 2 tablas y el árbol expandido, reabrir y encontrar lo mismo; archivo corrupto cae a estado limpio con aviso; ninguna prueba toca el HOME real.
 
 ## P4. Pestañas más visibles (diseño)
-**Estado P4: HECHO (2026-11-26)**, incluido reordenar pestañas (`ctrl+shift+pageup/pagedown` y paleta) (`tab_label.py`, `app.refresh_tabs`, `DataTabBar`). `ctrl+pageup/pagedown` hechos. «Modificada» en consolas = texto cambiado desde la creación o la última ejecución; en datos = filtros sin aplicar (más los cambios de celdas pendientes de P5).
+**Estado P4: HECHO (2026-11-26)**, incluido reordenar pestañas (`ctrl+alt+shift+←/→` y paleta) (`tab_label.py`, `app.refresh_tabs`, `DataTabBar`). `ctrl+alt+←/→` hechos (antes `pageup`/`pagedown`; cambiados porque el teclado de Jesús no las tiene). «Modificada» en consolas = texto cambiado desde la creación o la última ejecución; en datos = filtros sin aplicar (más los cambios de celdas pendientes de P5).
 - Pestaña activa con fondo propio y subrayado del color del ambiente; inactivas legibles (no atenuadas hasta desaparecer), con insignia del ambiente, icono por tipo (consola o tabla) y motor, marca de «modificada», botón de cierre y desbordamiento con desplazamiento.
-- Atajos para cambiar de pestaña (`ctrl+pageup`/`ctrl+pagedown`) y reordenar. Revisar contraste en los 4 temas catppuccin con la prueba existente.
+- Atajos para cambiar de pestaña (`ctrl+alt+←/→`) y reordenar. Revisar contraste en los 4 temas catppuccin con la prueba existente.
 
 ## P5. Grid editable (antes 7.4)
 **Estado P5: HECHO en `tui` (2026-11-25)** sin Docker: `edit_model.py`, `grid_edit.py`, `edit_screens.py`, `table_edits.py` (ver `services/tui/README.md`, «Cuadrícula editable»). `session`, `driver` y `contracts` ya estaban. Falta el eval real con Docker (ver abajo) y la verificación manual en kitty de `ctrl+0`/`alt+0`. Añadido (2026-11-25): `esc` cancela el envío en curso con `session.cancel()` (pendientes intactos, «Ediciones canceladas, nada se aplicó») y los pendientes persisten en `session.toml` (no en producción) y se reaplican al cargar la pestaña con «N cambios pendientes recuperados»; eval real: cancelar un `apply_edits` lento y reabrir con pendientes.
@@ -209,5 +209,5 @@ Las notas «eval real pendiente» de P1 a P6 ya tienen al menos un caso en `scri
 Defecto anterior encontrado al probar tipos contra el servidor, sin corregir: un `interval` de PostgreSQL con meses o años se muestra convertido a horas (`1 year 2 mons` se ve `10200:00:00`, porque `psycopg` lo entrega como `timedelta`). Copiar esa celda como `INSERT` cambiaría el valor. Corregirlo toca cómo el driver entrega ese tipo.
 
 ## Pendientes tuyos
-- Verificar en kitty con tmux: `alt+v`, `alt+shift+r`, `alt+h/j/k/l`, `alt+c`, `alt+0`, `ctrl+shift+pageup/pagedown`, `ctrl`+clic, los clics en `⇤`/`⇥`, `shift`+flechas, `shift`+clic, arrastre, `alt`+clic en un encabezado y `ctrl+c` en una cuadrícula.
+- Verificar en kitty con tmux: `alt+v`, `alt+shift+r`, `alt+h/j/k/l`, `alt+c`, `alt+0`, `ctrl+alt+←/→`, `ctrl+alt+shift+←/→`, `ctrl`+clic, los clics en `⇤`/`⇥`, `shift`+flechas, `shift`+clic, arrastre, `alt`+clic en un encabezado y `ctrl+c` en una cuadrícula.
 - Decidir licencia y visibilidad del repo; revisar el CI de GitHub y probar en Mac.
