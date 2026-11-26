@@ -109,8 +109,13 @@ Mismo contrato en los tres motores. `use_database(name)` nunca arma SQL con el n
 - PostgreSQL: conexión nueva con `dbname=name` y los mismos kwargs (host/puerto del túnel, usuario, contraseña, timeout, `autocommit`, `read_only`); la vieja se cierra solo si la nueva conectó y pasó la verificación de `read_only`. Fallo: `ConnectError` con la contraseña enmascarada y la conexión anterior intacta.
 - MongoDB: cambia la base por defecto de las siguientes sentencias; no valida existencia (las bases se crean al escribir).
 - Todos: con transacción abierta lanza `DriverError`; con el driver cerrado `DriverClosed`; una caída durante el cambio es `ConnectionLost`. Si falla, `current_database()` no cambia.
-- `current_database()` no usa red: PostgreSQL lee `info.dbname`; MySQL/MariaDB devuelve la base inicial o la última elegida (`None` si no hay; un `USE x` ejecutado como sentencia del usuario NO se refleja); MongoDB devuelve la base por defecto efectiva (`test` si no se configuró).
+- `current_database()` no usa red: PostgreSQL lee `info.dbname`; MySQL/MariaDB devuelve la base inicial, la última elegida o la que dejó un `USE` ejecutado con `execute` (`None` si no hay o si tras el `USE` no se pudo leer); MongoDB devuelve la base por defecto efectiva (`test` si no se configuró).
 - `list_databases()` devuelve TODAS las bases visibles (incluidas las de sistema en MySQL y MongoDB); filtrar es cosa de la tui.
+- `USE` ejecutado con `execute`: el cursor trae `database_switch = DatabaseSwitch(database, lost)` (`None` en cualquier otra sentencia).
+  - MySQL/MariaDB: solo si la primera palabra es `use` (cualquier mayúscula; salta espacios, comentarios `--`, `#`, `/* */` y entra en `/*! */` y `/*M! */`), tras el éxito se envía `SELECT DATABASE()` por la misma conexión y ese valor es la base. Ninguna otra sentencia hace viajes extra. Ante la duda se pregunta: el falso positivo solo cuesta la consulta. Si el `USE` falla no se pregunta ni cambia nada. Si la consulta falla o no devuelve nombre: `database=None`, `current_database()` es `None` y no se lanza (el `USE` ya se aplicó); si además cayó la conexión, `lost=True`. Permitido con transacción abierta (el servidor lo acepta y la transacción sigue).
+  - MongoDB: `use x` informa el nombre que el propio driver aplica; sin red.
+  - PostgreSQL no tiene `USE`.
+  - Límite: otras formas de cambiar la base sin `USE` (p. ej. `DROP DATABASE` de la activa en MySQL) no se detectan.
 - `describe` de una tabla inexistente lanza `QueryError`.
 - Identificadores: MySQL con backticks duplicados (`USE` escapado), PostgreSQL con `psycopg.sql.Identifier`. NUL o vacío lanzan `ValueError`.
 
@@ -150,6 +155,19 @@ Para el árbol de esquema y la vista de datos de la tui. Mapeo en `schema.py` (r
 - `read_only` se rechaza en el driver (`StatementRejected`, defensa en profundidad) y una transacción abierta también (`DriverError`). Si la conexión cae al confirmar, `ConnectionLost` avisa que no se sabe si se aplicó.
 - MongoDB: `updateOne` con `$set`, `insertOne`, `deleteOne` con filtro por clave; antes de actualizar o borrar se cuentan los documentos de la clave (debe ser 1). Un `_id` de 24 hex se busca como `ObjectId` o como texto (`$in`), porque el grid muestra los `ObjectId` como texto. Un solo cambio es atómico por sí mismo; varios exigen transacción (conjunto de réplicas) y, sin ella, fallan sin aplicar nada (`QueryError`). Se rechazan nombres de campo que empiezan con `$` o contienen `.` y enteros fuera de 64 bits con signo (`StatementRejected`).
 - `render_changes(engine, change_set, *, max_len=None) -> tuple[str, ...]`: el mismo armado, con los valores como literales escapados (MySQL con `escape_string`, PostgreSQL con `psycopg.sql.Literal`, mongosh con `quote_mongo`/`BinData`). SOLO para mostrar y para el historial (`max_len=PREVIEW_VALUE_LEN`, 80, añade `…`); nunca se ejecuta.
+
+### Filtro por selección (`render_filter`, `filters.py`, P7)
+`render_filter(engine, column, values, *, column_type="") -> str` arma la condición (SQL sin `WHERE`, o documento mongosh) que **sí se ejecuta**; por eso no usa los literales de `render_changes`, que dependen de la configuración del servidor. Tipos admitidos y rechazos en `services/session/README.md`; lanza `StatementRejected`. `is_mongo_document(texto)` dice si el texto es exactamente un documento para el intérprete que lo ejecutará.
+
+| Valor | MySQL/MariaDB | PostgreSQL |
+|---|---|---|
+| texto imprimible sin `\` | `'o''k'` | `'o''k'` |
+| texto con `\` o caracteres de control | `_utf8mb4 X'615c62'` | `E'a\\b'` |
+| binario | `X'00ff'` | `E'\\x00ff'::bytea` |
+| entero, flotante, decimal | `1`, `1.5`, `1000` | `1`, `'1.5'`, `'1000'` (toma el tipo de la columna) |
+| fecha y hora | `'2024-01-02 03:04:05'` | igual, con `+00:00` si trae zona |
+
+Identificadores con `quote_mysql`/`quote_pg` (sin duplicar `%`: no hay parámetros).
 
 ## MongoDB (`MongoDriver`, `mongo_driver.py`)
 

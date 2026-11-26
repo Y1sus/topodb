@@ -6,17 +6,19 @@ from pathlib import Path
 import psycopg
 import pymysql
 import pytest
-from driver_fakes import PASSWORD, FakeMySqlServer, FakePgServer, make_conn
+from driver_fakes import PASSWORD, FakeMySqlServer, FakePgServer, Result, make_conn
 from driver_mongo_fakes import FakeMongoServer
+from tdb_contracts import Statement
 from tdb_driver import (
     ConnectError,
     ConnectionLost,
+    DatabaseSwitch,
     DriverError,
     InvalidDatabaseName,
     QueryError,
     open_driver,
 )
-from tdb_driver.mysql_driver import MySqlDriver
+from tdb_driver.mysql_driver import MySqlDriver, is_use_statement
 
 SPEC = importlib.util.spec_from_file_location(
     "driver_run_database_evals",
@@ -214,3 +216,43 @@ def test_sabotaje_pg_que_cierra_la_vieja_antes_no_pasa_el_eval(monkeypatch):
 
     monkeypatch.setattr(PgDriver, "_switch_database", close_first)
     assert EVAL.run()["failed"]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "USE b",
+        "  use`b`",
+        "-- nota\n# otra\n/* y otra */ uSe\tb",
+        "/*!40000 USE b */",
+        "/*M!100100 use b */",
+        "/*!99999 SELECT 1 */ USE b",
+    ],
+)
+def test_mysql_detecta_use_con_comentarios_y_mayusculas(sql):
+    assert is_use_statement(sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    ["SELECT 'use b'", "USER()", "used", "-- use b\nSELECT 1", "/* use b */ SELECT 1", "/* use b"],
+)
+def test_mysql_no_confunde_otra_sentencia_con_use(sql):
+    assert not is_use_statement(sql)
+
+
+def test_mysql_use_como_sentencia_pregunta_la_base_al_servidor_y_solo_entonces():
+    srv, drv = my(database="app")
+    srv.on("SELECT DATABASE()", Result([("db", 253, "text")], [("Real",)]))
+    assert drv.execute(Statement("SELECT 1")).database_switch is None
+    assert srv.queries() == ["SELECT 1"]
+    cursor = drv.execute(Statement("use real"))
+    assert cursor.database_switch == DatabaseSwitch("Real")
+    assert drv.current_database() == "Real"
+    assert srv.queries() == ["SELECT 1", "use real", "SELECT DATABASE()"]
+
+
+def test_mysql_use_sin_respuesta_del_servidor_deja_la_base_desconocida():
+    srv, drv = my(database="app")
+    assert drv.execute(Statement("USE b")).database_switch == DatabaseSwitch(None)
+    assert drv.current_database() is None

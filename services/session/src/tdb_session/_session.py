@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Self
 
@@ -38,7 +38,7 @@ from tdb_guard import PolicyMismatch, evaluate_script
 from tdb_secrets import Secret, SecretStore
 from tdb_tunnel import make_tunnel
 
-from tdb_session import _open, _table
+from tdb_session import _filter, _open, _table
 from tdb_session._edits import EditTicket, confirm_text_of, history_statement, synthetic_statements
 from tdb_session._export import EXPORTABLE, ExportContext, execute_export
 from tdb_session._history import NOT_RUN, Clock, HistoryWriter, Recorder, action_for
@@ -114,6 +114,7 @@ class RealSession:
         self._password: Secret | None = None
         self._remember = False
         self._chosen_db: str | None = None
+        self._db_unknown = False
         self._passphrase: Secret | None = None
         self._run: Run | None = None
         self._plan: RunPlan | None = None
@@ -163,6 +164,8 @@ class RealSession:
 
     @property
     def database(self) -> str | None:
+        if self._db_unknown:
+            return None
         driver = self._driver
         if driver is not None and self._state in _ACTIVE:
             try:
@@ -215,17 +218,20 @@ class RealSession:
             self._password = retry.secret
             self._remember = retry.remember
             resources = self._open_resources()
-        abandoned = False
+        abandoned = recovered = False
         with self._lock:
             if self._closing or self._state is SessionState.CLOSED:
                 abandoned = True
             else:
                 self._driver, self._tunnel = resources.driver, resources.tunnel
                 self._state = SessionState.READY
+                recovered, self._db_unknown = self._db_unknown, False
         if abandoned:
             _open.close_quietly(resources.driver, resources.tunnel)
             raise SessionClosed("la sesión se cerró durante la conexión")
         self._emit(StateChanged(SessionState.READY))
+        if recovered:
+            self._emit(DatabaseChanged(self.database))
         if fresh and self._remember:
             self._remember = False
             self._emit(_open.persist_password(self.connection, store, self._password))
@@ -374,6 +380,7 @@ class RealSession:
                 scrub=lambda text: _open.scrub(text, self._secrets()),
                 gate=lambda: self._gate(generation),
                 on_lost=self._mark_lost,
+                on_database=self._database_switched,
                 record=self._statement_recorder(plan, confirmed) if self._history.enabled else None,
             )
             return lambda out: execute(ctx, out)
@@ -422,6 +429,7 @@ class RealSession:
                 fetch_size=self._fetch_size,
                 emit=self._emit,
                 scrub=lambda text: _open.scrub(text, self._secrets()),
+                on_database=self._database_switched,
                 record=record,
             )
             return lambda out: execute_export(ctx, out)
@@ -611,6 +619,14 @@ class RealSession:
             offset=offset,
         )
 
+    def filter_condition(
+        self, column: str, values: Sequence[object], *, base: str = "", column_type: str = ""
+    ) -> str:
+        self._check_open()
+        return _filter.filter_condition(
+            self.connection.engine, column, values, base=base, column_type=column_type
+        )
+
     def truncate_table_sql(self, table: str, database: str | None = None) -> str:
         self._check_open()
         return _table.truncate_table_sql(self.connection.engine, table, database)
@@ -642,8 +658,13 @@ class RealSession:
             raise
         except (DriverError, ValueError) as exc:
             raise DatabaseError(_open.scrub(exc, self._secrets())) from None
+        self._database_switched(name)
+
+    def _database_switched(self, name: str | None) -> None:
+        """La base activa cambió; None: no se sabe cuál es y reconnect no reabre ninguna previa."""
         with self._lock:
             self._chosen_db = name
+            self._db_unknown = name is None
             self._plan = None
             self._edit_ticket = None
         self._emit(DatabaseChanged(name))

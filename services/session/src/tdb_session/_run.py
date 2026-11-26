@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from tdb_contracts import HistoryOutcome, Statement, StatementReport, clean_warnings
-from tdb_driver import ConnectionLost, DriverClosed, QueryCancelled
+from tdb_driver import ConnectionLost, DatabaseSwitch, DriverClosed, QueryCancelled
 
 from tdb_session._cursor import SessionCursor
 from tdb_session.api import (
@@ -24,6 +24,7 @@ from tdb_session.api import (
 )
 
 log = logging.getLogger("tdb_session")
+UNKNOWN_DATABASE = "no se pudo determinar la base activa tras USE: se reporta como desconocida"
 
 
 class Run:
@@ -70,6 +71,7 @@ class Outcome:
     message: str = ""
     lost: bool = False
     reports: list[StatementReport] = field(default_factory=list)
+    database_unknown: bool = False
 
 
 @dataclass(frozen=True)
@@ -83,6 +85,7 @@ class RunContext:
     scrub: Callable[[object], str]
     gate: Callable[[], None]
     on_lost: Callable[[str], None]
+    on_database: Callable[[str | None], None]
     record: Callable[[int, HistoryOutcome, StatementReport | None], None] | None = None
 
 
@@ -103,6 +106,21 @@ def _warnings(ctx: RunContext, cursor: Any) -> tuple[str, ...]:
     if not isinstance(found, (list, tuple)):
         return ()
     return clean_warnings([ctx.scrub(w) for w in found if isinstance(w, str)])
+
+
+def apply_switch(
+    cursor: Any, on_database: Callable[[str | None], None], out: Outcome
+) -> tuple[str, ...]:
+    """Propaga el cambio de base que informe el driver; devuelve las advertencias propias."""
+    switch = getattr(cursor, "database_switch", None)
+    if not isinstance(switch, DatabaseSwitch):
+        return ()
+    out.lost = out.lost or switch.lost
+    on_database(switch.database)
+    if switch.database is not None:
+        return ()
+    out.database_unknown = True
+    return (UNKNOWN_DATABASE,)
 
 
 def _elapsed(cursor: Any, wall: float) -> float:
@@ -151,6 +169,7 @@ def execute(ctx: RunContext, out: Outcome) -> None:
                 cancelled = run.cancel_requested
                 error = _error_text(ctx, exc)
             wall = time.perf_counter() - t0
+            switched = apply_switch(cursor, ctx.on_database, out)
             result: SessionCursor | None = None
             if cursor is not None:
                 if getattr(cursor, "columns", ()):
@@ -163,7 +182,7 @@ def execute(ctx: RunContext, out: Outcome) -> None:
                 elapsed=_elapsed(cursor, wall),
                 rows_affected=_rows_affected(getattr(cursor, "rowcount", None)),
                 error=error,
-                warnings=_warnings(ctx, cursor),
+                warnings=clean_warnings([*switched, *_warnings(ctx, cursor)]),
             )
             out.reports.append(report)
             if ctx.record is not None:
@@ -205,6 +224,8 @@ def execute(ctx: RunContext, out: Outcome) -> None:
         previous.close()
     if out.status is RunStatus.CANCELLED and not out.message:
         out.message = "ejecución cancelada"
+    if out.database_unknown:
+        out.message = "; ".join(filter(None, (out.message, UNKNOWN_DATABASE)))
     if ctx.record is not None:
         for index in range(recorded, total):
             ctx.record(index, HistoryOutcome.CANCELLED, None)

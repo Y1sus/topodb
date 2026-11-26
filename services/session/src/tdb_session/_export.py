@@ -14,7 +14,7 @@ from tdb_contracts import HistoryOutcome, QueryResult, Statement, StatementKind,
 from tdb_driver import ConnectionLost, QueryCancelled
 from tdb_export import ExportCancelled, ExportError, ExportExists, export_pages
 
-from tdb_session._run import Outcome, Run, _error_text
+from tdb_session._run import UNKNOWN_DATABASE, Outcome, Run, _error_text, apply_switch
 from tdb_session.api import ExportFinished, ExportProgress, RunStatus, SessionEvent
 
 log = logging.getLogger("tdb_session")
@@ -32,6 +32,7 @@ class ExportContext:
     fetch_size: int
     emit: Callable[[SessionEvent], None]
     scrub: Callable[[object], str]
+    on_database: Callable[[str | None], None]
     record: Callable[[HistoryOutcome, StatementReport], None] | None = None
 
 
@@ -68,6 +69,7 @@ def execute_export(ctx: ExportContext, out: Outcome) -> None:
         if not ctx.overwrite and os.path.lexists(ctx.path):
             raise ExportExists(str(ctx.path))
         cursor = ctx.driver.execute(ctx.statement, fetch_size=ctx.fetch_size)
+        apply_switch(cursor, ctx.on_database, out)
         if not getattr(cursor, "columns", ()):
             raise _NoResult("la sentencia no devolvió un resultado exportable")
 
@@ -118,6 +120,8 @@ def execute_export(ctx: ExportContext, out: Outcome) -> None:
     }.get(outcome, RunStatus.FAILED)
     if error is not None:
         out.message = error
+    if out.database_unknown:
+        out.message = "; ".join(filter(None, (out.message, UNKNOWN_DATABASE)))
     report_row = StatementReport(ctx.statement, seconds, rows if error is None else None, error)
     out.reports.append(report_row)
     if ctx.record is not None:

@@ -302,3 +302,9 @@ def test_cancelar_entre_cambios_hace_rollback_sin_aplicar_el_resto():
     assert not worker.is_alive() and isinstance(out[0], QueryCancelled)
     names = [q for q, _ in ops(srv)]
     assert SQL_DEL not in names and names[-1] == "ROLLBACK"
+
+
+def test_mongo_preview_admite_texto_vacio_y_nul():
+    cs = ChangeSet("t", None, (RowChange(EditKind.INSERT, {}, {"a": "", "b": "x\x00"}),))
+    (text,) = render_changes(Engine.MONGODB, cs)
+    assert text.endswith('insertOne({"a": "", "b": "x\\u0000"})')

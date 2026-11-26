@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import ssl
 from collections.abc import Sequence
 from typing import Any
@@ -13,6 +14,7 @@ from pymysql.cursors import SSCursor
 from tdb_contracts import MAX_WARNINGS, Column, SchemaSnapshot, Statement
 
 from tdb_driver.base import LOST_PREFIX, Driver
+from tdb_driver.cursor import DatabaseSwitch
 from tdb_driver.errors import (
     CancelFailed,
     ConnectError,
@@ -31,6 +33,20 @@ ER_QUERY_INTERRUPTED = 1317
 LOST_CODES = frozenset({2006, 2013, 2055})
 DRAIN_CHUNK = 1000
 TYPE_NAMES = {v: k for k, v in vars(FIELD_TYPE).items() if k.isupper() and isinstance(v, int)}
+
+
+_BLANK = r"\s+|(?:#|--(?=\s|\Z))[^\n]*"
+_USE_WORD = r"use(?![\w$])"
+# Dos lecturas de `/*!...*/`: como comentario y como código que el servidor sí ejecuta.
+_LEADING_USE = (
+    re.compile(rf"(?:{_BLANK}|/\*.*?\*/)*+{_USE_WORD}", re.I | re.S),
+    re.compile(rf"(?:{_BLANK}|/\*M?!\d*|\*/|/\*(?!M?!).*?\*/)*+{_USE_WORD}", re.I | re.S),
+)
+
+
+def is_use_statement(sql: str) -> bool:
+    """La sentencia puede ser un USE. Ante la duda es True: solo cuesta preguntar la base."""
+    return any(pattern.match(sql) for pattern in _LEADING_USE)
 
 
 def _split(exc: BaseException) -> tuple[int | None, str]:
@@ -66,6 +82,7 @@ class _MySqlRaw:
         self.rowcount: int | None = count if known else None
         self._drained = not self.columns
         self.warnings: tuple[str, ...] = ()
+        self.database_switch: DatabaseSwitch | None = None
 
     def fetchmany(self, n: int) -> Sequence[Sequence[Any]]:
         rows = self._cur.fetchmany(n)
@@ -270,7 +287,26 @@ class MySqlDriver(Driver):
         raw = _MySqlRaw(self, cur, fetch_size)
         if not raw.columns and getattr(cur, "warning_count", 0):
             raw.warnings = self._show_warnings(cur.warning_count)
+        if not raw.columns and is_use_statement(stmt.text):
+            raw.database_switch = self._read_switch()
         return raw
+
+    def _read_switch(self) -> DatabaseSwitch:
+        """Tras un USE exitoso pregunta la base al servidor; si no puede, queda desconocida.
+
+        No lanza: el USE ya se aplicó. Una conexión caída va marcada en `lost`.
+        """
+        name: str | None = None
+        lost = False
+        try:
+            rows = self._fetch_all("SELECT DATABASE()", None)
+            if rows and rows[0][0]:
+                name = text(rows[0][0])
+        except Exception as exc:  # noqa: BLE001
+            lost = isinstance(self._translate(exc), ConnectionLost)
+            log.debug("no se pudo leer la base activa tras USE", exc_info=True)
+        self._database = name
+        return DatabaseSwitch(name, lost)
 
     def _show_warnings(self, count: Any) -> tuple[str, ...]:
         """SHOW WARNINGS solo si el contador es > 0 y no hay un resultado sin leer."""

@@ -1,7 +1,7 @@
 # Autor: Jesús Montalvo | jmontalvo_m@outlook.com
 # Servicio driver de tdb: acceso a MySQL, MariaDB, PostgreSQL y MongoDB con cursores del servidor.
 from tdb_driver.base import Driver
-from tdb_driver.cursor import Cursor
+from tdb_driver.cursor import Cursor, DatabaseSwitch
 from tdb_driver.edits import PREVIEW_VALUE_LEN, render_changes
 from tdb_driver.errors import (
     CancelFailed,
@@ -17,6 +17,7 @@ from tdb_driver.errors import (
     StatementRejected,
 )
 from tdb_driver.factory import open_driver
+from tdb_driver.filters import MAX_FILTER_VALUES, is_mongo_document, render_filter
 from tdb_driver.identifiers import (
     check_table_name,
     quote_mongo,
@@ -34,11 +35,13 @@ __all__ = [
     "ConnectionLost",
     "Cursor",
     "CursorClosed",
+    "DatabaseSwitch",
     "Driver",
     "DriverClosed",
     "DriverError",
     "EditError",
     "InvalidDatabaseName",
+    "MAX_FILTER_VALUES",
     "MongoDriver",
     "PREVIEW_VALUE_LEN",
     "QueryCancelled",
@@ -46,11 +49,13 @@ __all__ = [
     "StatementRejected",
     "TableDetail",
     "check_table_name",
+    "is_mongo_document",
     "open_driver",
     "parse_mongo_plan",
     "quote_mongo",
     "quote_mysql",
     "quote_pg",
     "render_changes",
+    "render_filter",
     "to_stable",
 ]

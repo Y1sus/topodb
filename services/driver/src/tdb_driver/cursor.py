@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 from tdb_contracts import Column, QueryResult
@@ -18,11 +19,20 @@ if TYPE_CHECKING:
 log = logging.getLogger("tdb_driver")
 
 
+@dataclass(frozen=True)
+class DatabaseSwitch:
+    """La sentencia cambió la base activa. `database=None`: no se pudo determinar cuál quedó."""
+
+    database: str | None
+    lost: bool = False
+
+
 class RawResult(Protocol):
     columns: tuple[Column, ...]
     rowcount: int | None
     prime: bool
     # opcional: `warnings: Sequence[str]` con las advertencias crudas del servidor
+    # opcional: `database_switch: DatabaseSwitch` si la sentencia cambió la base activa
 
     def fetchmany(self, n: int) -> Sequence[Sequence[Any]]: ...
 
@@ -54,6 +64,7 @@ class Cursor:
         self.rowcount: int | None = raw.rowcount
         self.elapsed: float = elapsed
         self.warnings: tuple[str, ...] = warnings
+        self.database_switch: DatabaseSwitch | None = getattr(raw, "database_switch", None)
 
     @property
     def closed(self) -> bool:

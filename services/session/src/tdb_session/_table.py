@@ -18,7 +18,7 @@ from tdb_session._plan import parse_script
 
 MAX_LIMIT = 100_000
 MAX_OFFSET = 1_000_000_000
-MAX_FRAGMENT = 65_536
+MAX_FRAGMENT = 262_144
 SENTINEL = "\n;\nSELECT 1"
 FIND_KEYS = frozenset({"filter", "sort", "skip", "limit"})
 

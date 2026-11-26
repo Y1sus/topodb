@@ -46,6 +46,11 @@ def _mongo_escape(m: re.Match[str]) -> str:
     return "\\" + c if c in '\\"' else f"\\u{ord(c):04x}"
 
 
-def quote_mongo(name: str) -> str:
+def mongo_string(text: str) -> str:
     """Cadena mongosh entre comillas dobles: escapa `\\`, `"` y los caracteres de control."""
-    return '"' + _MONGO_ESCAPE.sub(_mongo_escape, _check(name)) + '"'
+    return '"' + _MONGO_ESCAPE.sub(_mongo_escape, text) + '"'
+
+
+def quote_mongo(name: str) -> str:
+    """`mongo_string` para un identificador: no vacío y sin NUL."""
+    return mongo_string(_check(name))

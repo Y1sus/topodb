@@ -28,6 +28,7 @@ from tdb_contracts import (
 )
 
 from tdb_driver.base import LOST_PREFIX, Driver
+from tdb_driver.cursor import DatabaseSwitch
 from tdb_driver.ddl import mongo_ddl
 from tdb_driver.edits import MongoStep, mongo_step
 from tdb_driver.errors import (
@@ -103,6 +104,7 @@ class _MongoRaw:
 
     prime = True
     grows = True
+    database_switch: DatabaseSwitch | None = None
 
     def __init__(
         self,
@@ -334,7 +336,9 @@ class MongoDriver(Driver):
 
     def _op_use(self, plan: Plan, fetch_size: int, token: str) -> _MongoRaw:
         self._database = check_db_name(plan.database or "")
-        return _table([], fetch_size, default_columns=())
+        raw = _table([], fetch_size, default_columns=())
+        raw.database_switch = DatabaseSwitch(self._database)
+        return raw
 
     def _op_show_dbs(self, plan: Plan, fetch_size: int, token: str) -> _MongoRaw:
         return _table(self._databases(token), fetch_size, default_columns=("name",))

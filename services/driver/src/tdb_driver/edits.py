@@ -14,7 +14,13 @@ from pymysql.converters import escape_string
 from tdb_contracts import ChangeSet, EditKind, Engine, RowChange, Value
 
 from tdb_driver.errors import StatementRejected
-from tdb_driver.identifiers import check_table_name, quote_mongo, quote_mysql, quote_pg
+from tdb_driver.identifiers import (
+    check_table_name,
+    mongo_string,
+    quote_mongo,
+    quote_mysql,
+    quote_pg,
+)
 
 PREVIEW_VALUE_LEN = 80
 ELLIPSIS = "…"
@@ -168,7 +174,7 @@ def _mongo_literal(value: Any, max_len: int | None) -> str:
         return _mongo_document(value, max_len)
     if isinstance(value, list):
         return "[" + ", ".join(_mongo_literal(v, max_len) for v in value) + "]"
-    return quote_mongo(_clip(value, max_len))
+    return mongo_string(_clip(value, max_len))
 
 
 def _mongo_document(doc: dict[str, Any], max_len: int | None) -> str:

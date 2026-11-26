@@ -2,7 +2,7 @@
 # API pública de session: tipos, eventos y protocolos que usan la sesión real y la tui.
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -69,6 +69,11 @@ class EditFailed(SessionError):
     def __init__(self, message: str, index: int | None = None) -> None:
         super().__init__(message)
         self.index = index
+
+
+class FilterRejected(SessionError):
+    """`filter_condition` no puede armar un filtro fiel o combinarlo con seguridad. El mensaje
+    nombra la columna y el tipo, nunca un valor."""
 
 
 class SessionBusy(SessionError):
@@ -194,9 +199,12 @@ class StoredPasswordRejected:
 
 @dataclass(frozen=True)
 class DatabaseChanged:
-    """La base activa cambió tras un use_database() exitoso."""
+    """La base activa cambió: use_database() o un USE ejecutado en un run()/export().
 
-    database: str
+    `database=None`: el USE se aplicó pero no se pudo saber en qué base quedó la conexión.
+    """
+
+    database: str | None
 
 
 @dataclass(frozen=True)
@@ -307,8 +315,9 @@ class Session(Protocol):
 
     @property
     def database(self) -> str | None:
-        """Base activa: la del driver con sesión viva; si no, la última elegida o la de la
-        conexión. None si no hay ninguna. No usa red."""
+        """Base activa: la del driver con sesión viva; si no, la última elegida (use_database o
+        USE ejecutado) o la de la conexión. None si no hay ninguna o si tras un USE no se pudo
+        determinar. No usa red."""
         ...
 
     def plan(
@@ -444,6 +453,22 @@ class Session(Protocol):
         `limit=None` omite LIMIT/`.limit()` (exportación completa) y exige `offset=0`."""
         ...
 
+    def filter_condition(
+        self, column: str, values: Sequence[object], *, base: str = "", column_type: str = ""
+    ) -> str:
+        """Texto COMPLETO del campo WHERE (sin `WHERE`; MongoDB: documento de filtro) para ver
+        solo las filas cuya `column` vale alguno de `values`; se pasa a
+        `select_table_sql(where=...)` y se ejecuta. `base` (filtro previo del usuario) se combina
+        con AND (MongoDB: `$and`). None va como IS NULL. Máximo 1000 valores distintos.
+        `column_type` (`Column.type_name` del resultado) permite comparar FLOAT, JSON y BIT de
+        MySQL/MariaDB y json, jsonb y bytea de PostgreSQL; los intervalos se rechazan.
+
+        Puro: no toca el servidor ni lanza SessionBusy; sí SessionClosed. Lanza `FilterRejected`
+        si un valor no se puede comparar fielmente o `base` no se puede combinar con seguridad
+        (comentarios, `;`, paréntesis o comillas sin cerrar, comillas con lectura ambigua).
+        """
+        ...
+
     def truncate_table_sql(self, table: str, database: str | None = None) -> str:
         """`TRUNCATE TABLE <tabla citada>` (MongoDB: `deleteMany({})`). Texto puro como
         `select_table_sql`; el guard lo clasifica `truncate` (Mongo: `delete_without_where`)."""
@@ -514,6 +539,7 @@ __all__ = [
     "ExportFinished",
     "ExportFormat",
     "ExportProgress",
+    "FilterRejected",
     "OnFailure",
     "PasswordAnswer",
     "PasswordCancelled",
