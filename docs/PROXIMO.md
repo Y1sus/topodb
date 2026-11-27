@@ -206,7 +206,11 @@ Hechos el segundo paso de P7, P2b, P3 y P4, con el CI corregido en `2fa8342` y `
 
 Las notas «eval real pendiente» de P1 a P6 ya tienen al menos un caso en `scripts/evals/e2e/test_tui_flows_eval.py`; no se ha cotejado cada lista de aceptación.
 
-Defecto anterior encontrado al probar tipos contra el servidor, sin corregir: un `interval` de PostgreSQL con meses o años se muestra convertido a horas (`1 year 2 mons` se ve `10200:00:00`, porque `psycopg` lo entrega como `timedelta`). Copiar esa celda como `INSERT` cambiaría el valor. Corregirlo toca cómo el driver entrega ese tipo.
+Corregido (2026-11-27): el `interval` de PostgreSQL llega como el texto del servidor (antes `1 year 2 mons` se veía `10200:00:00`). Las cuadrículas muestran los datos literales: un salto real sale `↵`, un tabulador `⇥` y un `\n` escrito sigue como texto. Antes los corchetes de un dato se leían como formato (`a[/]b` cerraba la aplicación) y los controles de terminal llegaban a la pantalla.
+
+Defectos conocidos, sin corregir:
+- Un valor `jsonb` o de arreglo de PostgreSQL se muestra, se copia y se copia como `INSERT` con la forma de Python (`{'a': 1}`, `['1 year', None]`), que no es un literal válido (`cell_text` e `insert_value` en `services/tui`).
+- El editor de celda es de una línea y muestra juntas las partes de un valor con saltos; el valor se conserva.
 
 ## Pendientes tuyos
 - Verificar en kitty con tmux: `alt+v`, `alt+shift+r`, `alt+h/j/k/l`, `alt+c`, `alt+0`, `ctrl+alt+←/→`, `ctrl+alt+shift+←/→`, `ctrl`+clic, los clics en `⇤`/`⇥`, `shift`+flechas, `shift`+clic, arrastre, `alt`+clic en un encabezado y `ctrl+c` en una cuadrícula.

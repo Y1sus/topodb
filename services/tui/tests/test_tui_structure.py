@@ -57,3 +57,62 @@ def test_la_tui_no_ejecuta_sql_ni_usa_sockets():
     for path in SRC.rglob("*.py"):
         mods = imported_modules(path)
         assert not mods & {"pymysql", "psycopg", "sqlglot", "socket", "sqlite3"}, path.name
+
+
+GRID_ADDERS = {"add_row", "add_column", "add_columns"}
+
+
+def text_builders() -> set[str]:
+    """Nombres de las funciones de la tui anotadas `-> Text`, más el propio `Text`."""
+    found = {"Text", "Text.assemble"}
+    for path in SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.FunctionDef) and isinstance(node.returns, ast.Name):
+                if node.returns.id == "Text":
+                    found.add(node.name)
+    return found
+
+
+def is_wrapped(node: ast.expr, builders: set[str]) -> bool:
+    """El argumento es un `Text` (o una constante sin `[`): `DataTable` no lo trata como marcado."""
+    if isinstance(node, ast.Constant):
+        return "[" not in str(node.value)
+    if isinstance(node, ast.Starred):
+        return is_wrapped(node.value, builders)
+    if isinstance(node, (ast.GeneratorExp, ast.ListComp)):
+        return is_wrapped(node.elt, builders)
+    if isinstance(node, ast.IfExp):
+        return is_wrapped(node.body, builders) and is_wrapped(node.orelse, builders)
+    if isinstance(node, ast.Call):
+        name = ast.unparse(node.func)
+        return name in builders or name.removeprefix("self.") in builders
+    return False
+
+
+def unwrapped_cells(source: str, builders: set[str]) -> list[int]:
+    """Líneas que pasan algo sin envolver a las filas o columnas de una cuadrícula.
+
+    `label=` de las filas queda fuera: es el número de fila o `+`.
+    """
+    return [
+        node.lineno
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in GRID_ADDERS
+        and not all(is_wrapped(arg, builders) for arg in node.args)
+    ]
+
+
+def test_las_cuadriculas_nunca_reciben_texto_sin_envolver():
+    builders = text_builders()
+    offenders = {
+        path.name: lines
+        for path in SRC.rglob("*.py")
+        if (lines := unwrapped_cells(path.read_text(encoding="utf-8"), builders))
+    }
+    assert offenders == {}
+    bad = ("t.add_row(value)", "t.add_row(*row)", "t.add_columns(*[c.name for c in cols])")
+    assert all(unwrapped_cells(code, builders) for code in bad)
+    good = ("t.add_row(*(Text(v) for v in row))", "t.add_column(' ')")
+    assert not any(unwrapped_cells(code, builders) for code in good)

@@ -16,7 +16,15 @@ from textual.widgets import Button, DataTable, Input, Label, Select, Static
 
 from tdb_tui.flow import describe_error
 from tdb_tui.screens import BaseModal, ChoiceModal
-from tdb_tui.ui import KEY_ENTER, KEY_ESC, ActionButton, icon_of, tdb_color, title_text
+from tdb_tui.ui import (
+    KEY_ENTER,
+    KEY_ESC,
+    ActionButton,
+    cell_painter,
+    icon_of,
+    tdb_color,
+    title_text,
+)
 
 PAGE = 40
 DEBOUNCE = 0.15
@@ -121,7 +129,10 @@ class HistoryScreen(BaseModal):
         self._timer: Timer | None = None
 
     def compose(self) -> ComposeResult:
-        conns = [("Todas las conexiones", ALL)] + [(n, i) for i, n in self.conn_names.items()]
+        paint_cell = cell_painter(self)  # un `str` en una opción se leería como marcado
+        conns = [("Todas las conexiones", ALL)] + [
+            (paint_cell(n), i) for i, n in self.conn_names.items()
+        ]
         envs = [("Todos los ambientes", ALL)] + [(e, e) for e in self._envs]
         outs = [("Todos los resultados", ALL)] + [
             (OUTCOME_LABEL[o][0], o.value) for o in OUTCOME_LABEL
@@ -217,16 +228,17 @@ class HistoryScreen(BaseModal):
         self.entries, self.total = entries, total
         table = self.query_one("#h-table", DataTable)
         table.clear()
+        paint_cell = cell_painter(self)
         for i, e in enumerate(entries):
             table.add_row(
-                local_time(e.ts),
-                self.conn_names.get(e.connection_id, e.connection_id),
-                e.environment,
+                paint_cell(local_time(e.ts)),
+                paint_cell(self.conn_names.get(e.connection_id, e.connection_id)),
+                paint_cell(e.environment),
                 outcome_text(e.outcome, lambda name: tdb_color(self, name)),
-                e.action.value,
-                one_line(e.text),
-                "-" if e.rows_affected is None else str(e.rows_affected),
-                "-" if e.elapsed is None else f"{e.elapsed:.3f} s",
+                paint_cell(e.action.value),
+                paint_cell(one_line(e.text)),
+                paint_cell("-" if e.rows_affected is None else e.rows_affected),
+                paint_cell("-" if e.elapsed is None else f"{e.elapsed:.3f} s"),
                 key=str(i),
             )
         pages = max(1, -(-total // self.page_size))

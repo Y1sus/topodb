@@ -214,7 +214,7 @@ def test_lista_las_entradas_con_etiquetas_y_busca_fuera_del_hilo_de_la_ui(tmp_pa
             blocked = next(
                 table.get_row_at(i) for i in range(5) if table.get_row_at(i)[3].plain == "BLOQUEADO"
             )
-            assert blocked[1] == "Prod PG" and blocked[4] == "block"
+            assert blocked[1].plain == "Prod PG" and blocked[4].plain == "block"
             assert "5 entradas" in str(screen.query_one("#h-page").render())
 
     run(go())

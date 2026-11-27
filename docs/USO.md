@@ -159,6 +159,26 @@ Vaciar y Eliminar piden primero un modal propio (botón rojo, foco en Cancelar) 
 
 Todo SQL del panel pasa por el mismo guardia que el editor. Ordenar por clic en el encabezado no está disponible aquí: escribe el orden en `ORDER BY`.
 
+### Cómo se ven los valores
+
+Vale para los resultados del editor y para la cuadrícula de una tabla. Lo que está guardado se muestra tal cual: corchetes como `[bold]` o `[/]` y códigos como `:smile:` son texto, nunca formato ni acciones.
+
+Los caracteres que no se ven salen como marcas atenuadas:
+
+| En el dato | Se ve | Con `icons = "ascii"` |
+|---|---|---|
+| Salto de línea | `↵` | `\n` |
+| Tabulador | `⇥` | `\t` |
+| Retorno de carro | `␍` | `\r` |
+| Otros controles (ESC, BEL, NUL...) | `␛`, `␇`, `␀`, `␡` | `\x1b`, `\x07`, `\x00`, `\x7f` |
+| Controles C1, marcas de dirección (bidi) y separadores Unicode | `<U+202E>` | `\u202e` |
+
+Un `\n` escrito en el dato (barra y letra) sale como texto normal, sin atenuar: así se distingue de un salto de línea real. Acentos, japonés (incluido su espacio ancho), emoji y espacios duros se ven intactos. Una celda muestra hasta 200 caracteres y termina en `…`.
+
+Es solo la vista: copiar, exportar, ordenar, filtrar y editar usan el valor real. El campo de edición es de una línea y no dibuja las marcas: un valor con saltos se ve junto en él, pero se conserva entero y, si lo confirmas sin cambiarlo, no queda ningún cambio pendiente.
+
+Fuera de las cuadrículas (árbol, editor, pestañas, avisos y ventanas) los controles simplemente no se dibujan: ningún dato puede mandar órdenes a la terminal.
+
 ## Grid editable
 
 La pestaña de datos se edita como en DataGrip. Todo cambio es local hasta `Submit`.

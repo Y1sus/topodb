@@ -262,7 +262,7 @@ class ConnectionManager(BaseModal):
         def add(parent: Any, node: Any) -> None:
             nonlocal found
             for sub in node.folders:
-                child = parent.add(sub.name, ("folder", sub.path), expand=True)
+                child = parent.add(Text(sub.name), ("folder", sub.path), expand=True)
                 add(child, sub)
             for conn in node.connections:
                 env = envs.get(conn.environment)

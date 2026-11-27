@@ -33,9 +33,9 @@ from tdb_tui.keymap import (
     TABLE_ACTIONS,
     make_bindings,
 )
-from tdb_tui.model import NULL_CELL, cell_text, display
+from tdb_tui.model import NULL_CELL, cell_text
 from tdb_tui.tab_label import TabInfo, tab_label
-from tdb_tui.ui import ActionButton, icon_of, muted, tdb_color
+from tdb_tui.ui import ActionButton, cell_painter, icon_of, muted, tdb_color
 from tdb_tui.vim_nav import GridKeys, vim_active
 
 TAB_MAX = 30
@@ -382,11 +382,12 @@ class DataPanel(Vertical):
             grid.add_row(Text(f"> {STUB_LABEL}", style=f"bold {tdb_color(self, 'tdb-info')}"))
             grid.move_cursor(row=0, column=0)
         elif tab is not None and tab.columns:
-            grid.add_columns(*[c.name for c in tab.columns])
+            paint_cell = cell_painter(self)
+            grid.add_columns(*(paint_cell(c.name, limit=None) for c in tab.columns))
             first = tab.page * tab.page_size
             for r in range(tab.view_rows):
                 grid.add_row(
-                    *(self._cell(tab, r, c) for c in range(len(tab.columns))),
+                    *(self._cell(tab, r, c, paint_cell) for c in range(len(tab.columns))),
                     label=str(first + r + 1) if r < len(tab.rows) else "+",
                 )
             if tab.view_rows:
@@ -404,7 +405,7 @@ class DataPanel(Vertical):
             text = f"{self.grid.summary} | {text}"
         self.query_one("#d-status", Static).update(text)
 
-    def _cell(self, tab: TableTab, row: int, col: int) -> Text | str:
+    def _cell(self, tab: TableTab, row: int, col: int, paint_cell: Callable[..., Text]) -> Text:
         """Celda con su estado: pendiente (color de aviso), fila borrada (tachada) o nueva."""
         n = len(tab.rows)
         name = tab.columns[col].name
@@ -416,18 +417,18 @@ class DataPanel(Vertical):
             if name not in fresh:
                 return Text("[default]", style=muted(self, "italic"))
             value = fresh[name]
-            text = Text(NULL_CELL if value is None else display(value), style=mark)
-            return text
+            return Text(NULL_CELL, style=mark) if value is None else paint_cell(value, mark)
         value = tab.rows[row][col]
         if row in edits.deletes:
-            return Text(NULL_CELL if value is None else display(value), style=muted(self, "strike"))
+            gone = muted(self, "strike")
+            return Text(NULL_CELL, style=gone) if value is None else paint_cell(value, gone)
         pending = edits.updates.get(row)
         if pending and name in pending:
             value = pending[name]
-            return Text(NULL_CELL if value is None else display(value), style=mark)
+            return Text(NULL_CELL, style=mark) if value is None else paint_cell(value, mark)
         if value is None:
             return Text(NULL_CELL, style=muted(self, "italic"))
-        return display(value)
+        return paint_cell(value)
 
     def _sync_buttons(self, tab: TableTab | None) -> None:
         has = tab is not None

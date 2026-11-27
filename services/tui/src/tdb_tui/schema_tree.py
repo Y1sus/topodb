@@ -126,7 +126,7 @@ class TreeSearchBar(Horizontal):
             info.update(f"{msg.matches} de {msg.total}")
         else:
             info.update("Sin coincidencias")
-        info.tooltip = (
+        info.tooltip = Text(
             f"Sin coincidencias para «{msg.text}» en {msg.total} tablas cargadas"
             if msg.text and not msg.matches
             else "Solo busca en lo ya cargado; alt+l carga la base activa"
@@ -212,7 +212,7 @@ class ConnectionTree(Tree[NodeData]):
 
         def add(parent: TreeNode[NodeData], node: FolderNode) -> None:
             for sub in node.folders:
-                child = parent.add(sub.name, NodeData("folder", sub.name), expand=True)
+                child = parent.add(Text(sub.name), NodeData("folder", sub.name), expand=True)
                 add(child, sub)
             for conn in node.connections:
                 env = envs.get(conn.environment)
@@ -304,10 +304,10 @@ class ConnectionTree(Tree[NodeData]):
         mark, tone = ("●", tdb_color(self, "tdb-ok")) if active else ("○", muted(self))
         return Text.assemble((f"{mark} ", tone), (name, "bold" if in_use else ""))
 
-    def _plain_db_label(self, name: str, in_use: bool) -> Any:
+    def _plain_db_label(self, name: str, in_use: bool) -> Text:
         """MySQL, MariaDB y Mongo: la base en uso lleva ● y negrita; las demás, solo el nombre."""
         if not in_use:
-            return name
+            return Text(name)
         return Text.assemble(("● ", f"bold {tdb_color(self, 'tdb-ok')}"), (name, "bold"))
 
     def mark_in_use(self, conn_id: str | None, database: str | None) -> None:
@@ -371,6 +371,8 @@ class ConnectionTree(Tree[NodeData]):
     def _add_child(
         self, parent: TreeNode[NodeData], label: Any, data: NodeData, *, expandable: bool = False
     ) -> TreeNode[NodeData]:
+        if isinstance(label, str):
+            label = Text(label)  # un nombre con corchetes no es marcado
         data.label = label
         node = parent.add(label, data, allow_expand=expandable)
         if self.pending_open or self.pending_selected is not None:
@@ -872,7 +874,8 @@ class ConnectionTree(Tree[NodeData]):
         plain = (
             event.node.label.plain if isinstance(event.node.label, Text) else str(event.node.label)
         )
-        self.tooltip = plain if len(plain) + 6 > self.scrollable_content_region.width else None
+        long = len(plain) + 6 > self.scrollable_content_region.width
+        self.tooltip = Text(plain) if long else None
 
     def action_close_search(self) -> None:
         self.close_search()

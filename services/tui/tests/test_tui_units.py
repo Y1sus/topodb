@@ -9,7 +9,15 @@ from tdb_tui import files, model
 from tdb_tui.clipboard import TMUX_ARGV, Clipboard
 from tdb_tui.flow import GateKind, accepts, classify, confirmation_for
 from tdb_tui.keymap import KEYMAP, make_bindings
-from tdb_tui.model import display, env_color, is_production, select_100, sort_key
+from tdb_tui.model import (
+    MAX_CELL,
+    display,
+    env_color,
+    is_production,
+    select_100,
+    sort_key,
+    visible_text,
+)
 
 
 def plan(action, text=None, n=1, reason="r"):
@@ -145,7 +153,8 @@ def test_modelo_color_produccion_formato_y_orden():
     assert is_production(Environment("x", "#00ff00", "p"), Policy("p", read_only=True))
     assert not is_production(Environment("local", "#00aa00", "open"), Policy("open"))
     assert env_color(Environment("x", "nocolorname", "p"), None) == "#888888"
-    assert display(None) == "NULL" and display("a\nb") == "a\\nb" and len(display("x" * 999)) == 200
+    assert display(None) == "NULL" and display("a\nb") == "a\nb"
+    assert len(visible_text(display("x" * 999), "", limit=MAX_CELL).plain) == 200
     assert sorted([None, "b", 2, 1.5, b"x", True], key=sort_key)[-1] is None
 
 

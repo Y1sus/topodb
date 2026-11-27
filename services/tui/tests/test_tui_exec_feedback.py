@@ -553,7 +553,7 @@ def test_pasar_el_raton_por_el_margen_muestra_el_detalle(tmp_path):
             await run_and_wait(app, pilot)
             await pilot.hover(ed, offset=(2, 1))
             await pilot.pause()
-            assert ed.tooltip and ed.tooltip.startswith("con error")
+            assert ed.tooltip and ed.tooltip.plain.startswith("con error")
             await pilot.hover(ed, offset=(20, 1))
             await pilot.pause()
             assert not ed.tooltip

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 from rich.text import Text
 from textual.content import Content
 from textual.widget import Widget
 from textual.widgets import Button, Checkbox, RadioButton
+
+from tdb_tui.model import MAX_CELL, display, visible_text
 
 KEY_ENTER = "⏎"
 KEY_ESC = "esc"
@@ -81,6 +84,20 @@ def muted(widget: Widget, extra: str = "") -> str:
     """Estilo de Rich atenuado con el color `tdb-muted` (legible); `dim` si no hay tema."""
     color = tdb_color(widget, "tdb-muted")
     return f"{extra} {color}".strip() if color else f"{extra} dim".strip()
+
+
+def cell_painter(widget: Widget) -> Callable[..., Text]:
+    """Pintor de celdas y opciones con datos ajenos: `Text` literal con los controles a la vista.
+
+    Una cuadrícula interpreta como marcado cualquier `str`: todo lo que reciba pasa por aquí.
+    """
+    quiet = muted(widget)
+    ascii_only = getattr(widget.app, "icon_mode", "unicode") == "ascii"
+
+    def paint_cell(value: Any, style: str = "", limit: int | None = MAX_CELL) -> Text:
+        return visible_text(display(value), quiet, ascii_only=ascii_only, style=style, limit=limit)
+
+    return paint_cell
 
 
 def sql_block(widget: Widget, sql: str, *, limit: int | None = None) -> Text:

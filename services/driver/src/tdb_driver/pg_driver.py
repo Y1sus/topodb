@@ -11,6 +11,7 @@ from typing import Any
 
 import psycopg
 from psycopg import errors as pg_errors
+from psycopg.adapt import Loader
 from psycopg.pq import TransactionStatus
 from tdb_contracts import MAX_WARNINGS, Column, SchemaSnapshot, Statement, StatementKind
 
@@ -57,6 +58,16 @@ def auth_sqlstate(message: str) -> str | None:
     """
     low = message.lower()
     return "28P01" if any(p in low for p in AUTH_PHRASES) else None
+
+
+class _IntervalText(Loader):
+    """`interval` tal como lo escribe el servidor: `timedelta` pierde los meses y los años.
+
+    La salida es ASCII con cualquier `IntervalStyle`; `interval[]` usa este mismo cargador.
+    """
+
+    def load(self, data: Any) -> str:
+        return bytes(data).decode("ascii")
 
 
 def has_pipeline() -> bool:
@@ -262,6 +273,9 @@ class PgDriver(Driver):
             add = getattr(raw, "add_notice_handler", None)
             if add is not None:
                 add(self._on_notice)
+            adapters = getattr(raw, "adapters", None)
+            if adapters is not None:
+                adapters.register_loader("interval", _IntervalText)
             if not has_pipeline():
                 raise ConnectError("se requiere libpq 14 o superior (modo pipeline)")
             if self._read_only:

@@ -23,10 +23,10 @@ from textual.widgets import Button, DataTable, RichLog, Static, TabbedContent, T
 from tdb_tui.grid_select import SelectableTable
 from tdb_tui.keymap import SELECT_ACTIONS, TABLE_ACTIONS, make_bindings
 from tdb_tui.marks import LOOK, Mark, MarkBoard, MarkState, Target
-from tdb_tui.model import NULL_CELL, cell_text, display, editor_language, sort_key
+from tdb_tui.model import NULL_CELL, cell_text, editor_language, sort_key
 from tdb_tui.schema_tree import ConnectionTree, NodeData
 from tdb_tui.theme import insert_theme, patch_sql_highlight, text_area_theme
-from tdb_tui.ui import ActionButton, muted
+from tdb_tui.ui import ActionButton, cell_painter, muted
 from tdb_tui.vim_mode import VimBridge
 from tdb_tui.vim_nav import GridKeys, vim_active
 
@@ -388,8 +388,9 @@ class SqlEditor(TextArea):
                 mark = self.marks.first_rows().get(wd.offset_to_location(Offset(0, absolute))[0])
                 if mark is not None:
                     detail = mark.describe(self.app.now())  # type: ignore[attr-defined]
-        if self.tooltip != detail:
-            self.tooltip = detail
+        tip = None if detail is None else Text(detail)  # un `str` se leería como marcado
+        if self.tooltip != tip:
+            self.tooltip = tip
 
     async def _on_mouse_down(self, event: events.MouseDown) -> None:
         if event.button != 1:
@@ -545,27 +546,30 @@ class ResultsPanel(Vertical):
         row, col = table.cursor_row, table.cursor_column
         null_style = muted(self, "italic")
         table.clear(columns=True)
-        labels = []
-        for i, c in enumerate(self.columns):
-            mark = ""
-            if self.sort_col == i:
-                mark = " ▼" if self.sort_desc else " ▲"
-            labels.append(c.name + mark)
-        if labels:
-            table.add_columns(*labels)
+        paint_cell = cell_painter(self)
+        if self.columns:
+            table.add_columns(
+                *(self._column_label(i, c, paint_cell) for i, c in enumerate(self.columns))
+            )
             for number, i in enumerate(self.order, 1):
                 table.add_row(
                     *(
-                        Text(NULL_CELL, style=null_style) if v is None else display(v)
+                        Text(NULL_CELL, style=null_style) if v is None else paint_cell(v)
                         for v in self.rows[i]
                     ),
                     label=str(number),
                 )
             if self.rows:
                 table.move_cursor(
-                    row=min(row, len(self.rows) - 1), column=min(col, len(labels) - 1)
+                    row=min(row, len(self.rows) - 1), column=min(col, len(self.columns) - 1)
                 )
         self.show_info()
+
+    def _column_label(self, index: int, column: Column, paint_cell: Any) -> Text:
+        label = paint_cell(column.name, limit=None)
+        if self.sort_col == index:
+            label.append(" ▼" if self.sort_desc else " ▲")
+        return label
 
     def show_info(self) -> None:
         """Línea de información, con el tamaño de la selección si la hay (misma altura)."""

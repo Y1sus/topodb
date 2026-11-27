@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, time
 from typing import Any
 
+from rich.text import Text
 from tdb_contracts import Connection, Engine, Environment, Policy
 from textual.color import Color
 
@@ -16,6 +18,11 @@ PROD_COLOR = PROD_FALLBACK
 NULL_TEXT = "NULL"
 NULL_CELL = "<null>"
 MAX_CELL = 200
+# controles C0 y C1, DEL, separadores U+2028/9 y marcas bidi: nunca salen tal cual a la terminal
+UNSAFE_RE = re.compile(
+    "[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]"
+)
+_BREAKS = {"\n": ("↵", "\\n"), "\t": ("⇥", "\\t"), "\r": ("␍", "\\r")}
 
 
 def parse_color(value: str, fallback: str = DEFAULT_COLOR) -> Color:
@@ -45,14 +52,62 @@ def env_color(env: Environment | None, policy: Policy | None) -> str:
 
 
 def display(value: Any) -> str:
+    """Texto de un valor tal cual está guardado (NULL y binarios en hexadecimal)."""
     if value is None:
         return NULL_TEXT
     if isinstance(value, (bytes, bytearray, memoryview)):
-        text = "0x" + bytes(value).hex()
-    else:
-        text = str(value)
-    text = text.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
-    return text if len(text) <= MAX_CELL else text[: MAX_CELL - 1] + "…"
+        return "0x" + bytes(value).hex()
+    return str(value)
+
+
+def _marker(char: str, ascii_only: bool) -> str:
+    if char in _BREAKS:
+        return _BREAKS[char][ascii_only]
+    code = ord(char)
+    if ascii_only:
+        return f"\\x{code:02x}" if code < 256 else f"\\u{code:04x}"
+    if code < 32:
+        return chr(0x2400 + code)  # símbolos de control: ␀, ␛...
+    return "␡" if code == 127 else f"<U+{code:04X}>"
+
+
+def visible_text(
+    text: str,
+    quiet: str,
+    *,
+    ascii_only: bool = False,
+    style: str = "",
+    limit: int | None = None,
+) -> Text:
+    """`text` literal (nunca marcado). Cada carácter de `UNSAFE_RE` sale como un marcador con el
+    estilo `quiet`; `limit` recorta lo mostrado con `…` sin partir un marcador."""
+    if limit is not None:
+        text = text[: limit + 1]  # cada carácter ocupa al menos uno: no hace falta mirar más
+    if UNSAFE_RE.search(text) is None:
+        if limit is not None and len(text) > limit:
+            text = text[: limit - 1] + "…"
+        return Text(text, style=style, no_wrap=True, end="")
+    pieces: list[tuple[str, bool]] = []
+    last = 0
+    for found in UNSAFE_RE.finditer(text):
+        pieces.append((text[last : found.start()], False))
+        pieces.append((_marker(found.group(), ascii_only), True))
+        last = found.end()
+    pieces.append((text[last:], False))
+    cut = limit is not None and sum(len(piece) for piece, _ in pieces) > limit
+    room = limit - 1 if limit is not None and cut else None
+    out = Text(style=style, no_wrap=True, end="")
+    for piece, is_marker in pieces:
+        if room is not None:
+            if len(piece) > room:
+                if not is_marker:
+                    out.append(piece[:room])
+                break
+            room -= len(piece)
+        out.append(piece, style=quiet if is_marker else None)
+    if cut:
+        out.append("…")
+    return out
 
 
 def sort_key(value: Any) -> tuple[int, int, Any]:

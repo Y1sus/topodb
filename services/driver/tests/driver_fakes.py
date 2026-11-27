@@ -11,6 +11,7 @@ from typing import Any
 import psycopg
 import pymysql
 from psycopg import errors as pg_errors
+from psycopg.adapt import AdaptersMap
 from psycopg.pq import TransactionStatus
 from pymysql.constants import FIELD_TYPE
 from tdb_contracts import SCHEMA_VERSION, Connection
@@ -335,6 +336,7 @@ class FakePgConn:
         self.used = False
         self.queued = 0
         self.notice_handlers: list[Any] = []
+        self.adapters = AdaptersMap(psycopg.adapters)
 
     def add_notice_handler(self, handler: Any) -> None:
         self.notice_handlers.append(handler)

@@ -8,7 +8,7 @@ import os
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -48,6 +48,7 @@ from textual import events
 from textual.app import App, ComposeResult, SystemCommand
 from textual.containers import Vertical
 from textual.css.query import NoMatches
+from textual.filter import LineFilter
 from textual.message import Message
 from textual.notifications import Notification, Notify
 from textual.screen import Screen
@@ -126,6 +127,7 @@ from tdb_tui.model import (
 )
 from tdb_tui.notifications import Notice
 from tdb_tui.notifications_screen import NotificationsScreen
+from tdb_tui.output_filter import CONTROL_FILTER
 from tdb_tui.panel_focus import PanelFocus
 from tdb_tui.restore import SessionRestore
 from tdb_tui.schema_tree import TreeFilter, TreeSearchBar
@@ -345,6 +347,9 @@ class TdbApp(
         self._toast_last: dict[tuple[str, str, str], tuple[int, Notification]] = {}
         self.init_feedback()
         self.init_restore()
+
+    def get_line_filters(self) -> Sequence[LineFilter]:
+        return [*super().get_line_filters(), CONTROL_FILTER]
 
     def notify(  # type: ignore[override]
         self,

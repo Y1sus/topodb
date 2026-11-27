@@ -218,6 +218,15 @@ harmonize = true             # false: usa el color de connections.toml tal cual
 - Botones planos de una línea (`ui.ActionButton`): `Ejecutar ⏎`, `Cancelar esc` (tecla atenuada), foco en vídeo inverso, subrayado al pasar el ratón y deshabilitado en cursiva atenuada.
 - Los nulos del resultado se muestran como `<null>` atenuado.
 
+### Texto ajeno: literal e inofensivo
+
+Nada que venga de la base, del servidor, de los archivos de configuración o del usuario se interpreta como marcado ni llega a la terminal como control.
+
+- **Marcado.** `DataTable` (celdas y encabezados), `Tree` (etiquetas), las opciones de `Select`, los tooltips y `Static`/`Label` sin `markup=False` leen todo `str` como marcado (`a[/]b` cerraba la app y `[@click=app.quit]x[/]` creaba una acción). A esos sitios llega siempre un `Text`. En cuadrículas y opciones se arma con `ui.cell_painter(widget)`; `tests/test_tui_structure.py` impide pasar un `str` a `add_row`, `add_column` o `add_columns`.
+- **Controles en cuadrículas.** `model.visible_text` cambia cada carácter de `model.UNSAFE_RE` (C0, DEL, C1, U+061C, U+200E/F, U+2028/9, U+202A-E, U+2066-9) por un marcador atenuado (`↵`, `⇥`, `␍`, `␛`, `<U+202E>`; en modo ascii, escapes `\n`, `\x1b`, `\u202e`) y recorta a `MAX_CELL` sin partir un marcador. U+200D, U+00A0 y U+3000 quedan intactos. `cell_text` no cambia: portapapeles, editor de celda y `same_value` reciben el valor real.
+- **Última barrera.** Rich y Textual solo quitan BEL, BS, VT, FF y CR. `output_filter.ControlFilter` (registrado en `TdbApp.get_line_filters`) quita el resto de `UNSAFE_RE` de todo lo que pinta cualquier widget: árbol, editor, pestañas, barras, avisos, modales y marcas de ejecución. Todos ocupan cero celdas, así que la disposición no cambia.
+- Una carpeta de conexiones se divide por `/`: es la jerarquía del gestor, no marcado.
+
 ## Fase 7.3: paneles, árbol de esquema y datos de tabla
 
 ### Paneles redimensionables
@@ -506,6 +515,7 @@ tdb_tui/
   conn_manager.py gestor, ambientes y políticas, diálogos (nombre, eliminar)
   import_screen.py importar de DataGrip: ensayo y aplicar (ImportModal)
   mark_detail.py   detalle de la marca de una sentencia (alt+i) con Copiar
+  output_filter.py filtro de salida: ningún control ni marca bidi llega a la terminal
   conn_ops.py    mixin de la app: guardar, duplicar, eliminar, ambientes, huellas y `.bak`
 ```
 
@@ -525,10 +535,13 @@ Producción visible: con `Policy.read_only` o ambiente de nombre/color de produc
 - P1, P4 y P2c: `test_tui_tree_search.py` (coincidencia con acentos y ß, `lxus`, resaltado, expansión y Esc, flechas y Enter, botones por clic), `test_tui_tabs.py` (etiqueta, contraste en los temas, modificada, cierre por clic, `ctrl+alt+left/right`, desborde) y `test_tui_notifications.py` (modos, 200 y no leídos, `theme.toml`, aviso de una línea, centro con clics).
 - Fase 7.3: `test_tui_layout.py` (geometría pura 60x20..200x60, ida y vuelta y corrupción de `layout.toml`, arrastre con ratón, teclado, sabotajes), `test_tui_load_queue.py` (nunca dos cargas, `SessionBusy` se reintenta), `test_tui_tree.py` (grupos, perezoso, filtro, rama, sesión estricta), `test_tui_data_panel.py` (una pestaña por tabla, WHERE/ORDER BY, offsets, botones con `pilot.click` real, posiciones estables al enfocar, aislamiento del panel de resultados, guardia), `test_tui_table_menu.py` (todo ítem alcanzable por clic y teclado, DDL, propiedades, peligro) y el eval `test_tui_layout_eval.py` (10 caminatas aleatorias con invariantes). La `FakeSession` ofrece `strict_busy`, `busy_for`, `table_info`, `select_table_sql` y compañía. `test_tui_pg_tree.py` cubre el árbol de PostgreSQL (con sabotaje y propiedad aleatoria), los modales de peligro, los avisos de cancelación y las vistas del autocompletado. Aislamiento: `conftest.py` apunta `HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` y `XDG_CACHE_HOME` a un directorio temporal en CADA prueba (`_home_aislado`) y una fixture de sesión (`real_home_baseline`, `home_guard.py`) compara, solo leyendo, `~/.local/state/tdb`, `~/.local/share/tdb`, `~/.config/tdb` y `~/tdb-exports` antes y después: cualquier cambio falla la sesión (`test_tui_isolation.py`). Antes, `test_tui_design.py` construía `TdbApp` sin `history_store` y creaba `~/.local/share/tdb/history.sqlite` en el home real.
 - P2/P2b/P2c: `tests/test_tui_marks.py` (núcleo puro: tiempos, ajuste por edición con propiedad aleatoria, estados por sentencia, actividad, política de avisos, iconos de 1 celda y contraste en los 4 temas) y `tests/test_tui_exec_feedback.py` (Pilot: propiedad resaltado = `plan(CURSOR)` con el parser real, retardo y cero `plan()`, spinner y contador en la línea correcta con ejecución sostenida, ✓/✗/⊘/⚠/🛡, script de 3 sentencias, persistencia y borrado al editar, confirmación declinada y bloqueo sin `run`, barra de actividad, tope de 3 avisos, alturas estables, clics reales). La `FakeSession` suma `hold_at` (sostiene una sentencia ya iniciada hasta `release`), `real_parse` (usa `statements_for` real) y `zero_on`. El eval añade comprobaciones puras con 5 sabotajes y 8 escenarios con Pilot (incluido el resalte por el camino real de la app y el tope de avisos) con 8 sabotajes de UI: cada sabotaje debe hacer fallar su comprobación con un `False` limpio (una excepción no cuenta como detectado).
+- Texto literal: `test_tui_literal_cells.py` (marcado, secuencias ESC/OSC, controles, bidi y alias hostiles en resultados, panel de datos, modo ascii, historial, selectores, árbol, gestor, tooltips, marcas y avisos; afirma que se ve literal, que no sale ningún control ni acción y que se copia el valor real). Eval real, un caso por motor: `scripts/evals/e2e/test_tui_literal_cells_eval.py` (`scripts/evals/run_evals.sh --all --only e2e -- -k literal_cells`; sin `--all` el filtro se cruza con el humo y no selecciona nada).
 - En la puerta el eval se parte en secciones (`tests/test_tui_evals.py`) para respetar el límite de 2 s por prueba.
 
 ## Límites
 
+- El campo de edición de celda (`Input`, una línea) no dibuja los marcadores: un valor con saltos se ve junto, aunque se conserva entero.
+- Fuera de las cuadrículas los controles se quitan sin marcador (dos nombres que solo difieran en uno se ven iguales) y el árbol muestra solo la primera línea de un nombre con saltos.
 - Un color de ambiente saturado se lleva al acento más cercano: dos ambientes con colores parecidos (`#ff0000` y `#cc2222`) se ven iguales. Con `harmonize = false` se conservan.
 - El recorte con `…` y el tooltip dependen de atributos privados de `Tree` (`_tree_lines_cached`, `_get_guide_width`); el tooltip es del árbol y sigue al nodo resaltado (teclado o clic), no al ratón sobre cada fila, y su condición de «no cabe» es aproximada.
 

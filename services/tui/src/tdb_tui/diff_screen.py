@@ -11,7 +11,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Label, Select, Static
 
 from tdb_tui.screens import BaseModal
-from tdb_tui.ui import KEY_ENTER, KEY_ESC, ActionButton, title_text
+from tdb_tui.ui import KEY_ENTER, KEY_ESC, ActionButton, cell_painter, title_text
 
 SUMMARY_LABEL = {
     "table_only_left": "tabla(s) solo a la izquierda",
@@ -55,6 +55,8 @@ class SchemaPickModal(BaseModal):
         self._right = rest[0] if rest else self._left
 
     def compose(self) -> ComposeResult:
+        paint_cell = cell_painter(self)  # un `str` en una opción se leería como marcado
+        options = [(paint_cell(name), value) for name, value in self._options]
         with Vertical():
             yield Label(
                 title_text(self, "diff", "Comparar esquemas (solo lectura)"),
@@ -62,10 +64,10 @@ class SchemaPickModal(BaseModal):
                 markup=False,
             )
             yield Label("Izquierda", classes="side", markup=False)
-            yield Select(self._options, allow_blank=False, value=self._left, id="sd-left")
+            yield Select(options, allow_blank=False, value=self._left, id="sd-left")
             yield Input(placeholder="base o esquema (opcional)", id="sd-left-db")
             yield Label("Derecha", classes="side", markup=False)
-            yield Select(self._options, allow_blank=False, value=self._right, id="sd-right")
+            yield Select(options, allow_blank=False, value=self._right, id="sd-right")
             yield Input(placeholder="base o esquema (opcional)", id="sd-right-db")
             yield Static("", id="sd-error", markup=False)
             with Horizontal(classes="buttons"):

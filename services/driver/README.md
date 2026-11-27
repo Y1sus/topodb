@@ -83,13 +83,21 @@ Las filas son tuplas de valores JSON-serializables y estables entre motores:
 | `None`, `bool`, `int`, `float`, `str` | igual (subclases se normalizan al tipo base) |
 | `Decimal` | `str` exacto (`"12.50"`) |
 | `datetime`, `date`, `time` | `isoformat()` (con offset si tiene zona) |
-| `timedelta` (TIME de MySQL, interval) | `"[-]H:MM:SS[.ffffff]"`, horas sin tope |
+| `timedelta` (TIME de MySQL/MariaDB) | `"[-]H:MM:SS[.ffffff]"`, horas sin tope |
+| `interval` de PostgreSQL | `str`: el texto del servidor (`"1 year 2 mons -3 days 04:05:06.789"`), sin convertir |
+| `interval[]` de PostgreSQL | lista (anidada si tiene varias dimensiones) de esos textos y `None` |
 | `bytes`, `bytearray`, `memoryview` | `"0x"` + hex en minúsculas |
 | `UUID` | `str` |
 | `Enum` | su valor convertido |
 | `dict`, `list`, `tuple` | dict (claves `str`) y lista, recursivo |
 | `set`, `frozenset` | lista ordenada |
 | cualquier otro (`ipaddress`, rangos, ...) | `str(valor)` |
+
+`interval` (PostgreSQL): psycopg lo entregaría como `timedelta`, que cuenta cada mes como 30 días y cada año como 365 (`1 year 2 mons` se veía `10200:00:00`, otro valor, también al copiar, exportar o editar). `PgDriver._after_connect` registra en cada conexión (la inicial, la de `use_database` y la de una reconexión) un cargador que devuelve el texto del servidor; `interval[]` lo usa solo. No toca los adaptadores globales de psycopg. La cancelación (`cancel_safe`) no abre una sesión SQL ni lee filas.
+- El texto sigue el `IntervalStyle` de la sesión (`postgres`, `postgres_verbose`, `sql_standard`, `iso_8601`). Antes, cualquiera distinto de `postgres` fallaba con `NotImplementedError`.
+- Una edición devuelve ese texto como parámetro y el servidor lo vuelve a leer: se conserva el valor en los cuatro estilos. Límite: con `sql_standard`, un texto copiado (p. ej. un `INSERT`) y ejecutado en una sesión con otro estilo puede cambiar de signo (`-3 4:05:06` es todo negativo ahí; en `postgres` se lee `-3 days +04:05:06`).
+- Se lee siempre en formato texto: el driver va por el protocolo extendido, que fija el formato incluso al hacer `FETCH` de un `DECLARE ... BINARY CURSOR` escrito por el usuario.
+- Pruebas: `tests/test_driver_interval.py`. Eval real: `evals/integration/test_driver_interval_eval.py` (está en el humo).
 
 `Column.type_name`: en resultados es el nombre del tipo del protocolo (MySQL: `LONG`, `VAR_STRING`, `NEWDECIMAL`; PostgreSQL: `int4`, `varchar(20)`). En `describe()` es el tipo SQL completo (`varchar(20)`, `numeric(10,2)`).
 
