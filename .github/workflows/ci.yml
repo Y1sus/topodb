@@ -18,8 +18,8 @@ jobs:
       PYTEST_TIMEOUT: "60"
       TDB_TEST_SCALE: "6"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
       - run: uv sync --frozen
       - run: scripts/gate.sh --full
       - run: scripts/install_check.sh
