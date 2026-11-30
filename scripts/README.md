@@ -23,6 +23,8 @@ TDB_FAKE_LAG=0.3 TDB_TEST_SCALE=3 uv run pytest -q -n 8 --timeout=40 services/tu
 UV_PROJECT_ENVIRONMENT=/tmp/tdb-ci uv run --python 3.14.4 pytest -q -m timing -o addopts="--disable-socket"
 ```
 
+Un umbral sobre código que escribe a disco no se mide por reloj: el disco de los runners es lento y variable. Se mide el CPU del hilo (`time.thread_time`) y una prueba fija los ajustes que deciden cuántas veces se sincroniza (en `history`, `synchronous` y `wal_autocheckpoint`).
+
 ## Escaneo de datos reales
 
 `python3 scripts/scan_sensitive.py` toma hosts, usuarios, bases, nombres y llaves de los XML de DataGrip y de `~/.config/tdb/connections.toml`, los busca en lo que está en stage (`--tracked`: en todo lo versionado) e imprime solo archivo y conteo. Sale con 1 si hay coincidencias y con 2 si no encontró fuentes. Los falsos positivos propios de tu máquina van en `.git/info/scan-ignore`, uno por línea. Correrlo antes de cada commit.

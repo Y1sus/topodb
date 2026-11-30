@@ -431,9 +431,10 @@ def perf(rows: int = PERF_ROWS) -> dict[str, float]:
         with HistoryStore(
             Path(tmp) / "h.sqlite", retention_days=0, max_entries=0, clock=_clock
         ) as store:
-            t0 = time.perf_counter()
+            t0, c0 = time.perf_counter(), time.thread_time()
             for e in entries:
                 store.record(e)
+            cpu_rps = rows / (time.thread_time() - c0)
             rps = rows / (time.perf_counter() - t0)
             times: list[float] = []
             for n in range(300):
@@ -451,6 +452,7 @@ def perf(rows: int = PERF_ROWS) -> dict[str, float]:
     return {
         "rows": float(rows),
         "record_rps": rps,
+        "record_cpu_rps": cpu_rps,
         "search_p50_ms": times[len(times) // 2],
         "search_p95_ms": times[int(len(times) * 0.95)],
         "search_max_ms": times[-1],
@@ -500,7 +502,8 @@ def main() -> int:
         )
     print(f"history evals: {report['passed']}/{report['total']} (umbral {report['threshold']:.0%})")
     print(
-        f"  registro {p['record_rps']:.0f} filas/s (min {PERF_RECORD_RPS:.0f}); "
+        f"  registro {p['record_rps']:.0f} filas/s (min {PERF_RECORD_RPS:.0f}), "
+        f"por CPU {p['record_cpu_rps']:.0f}; "
         f"FTS sobre {int(p['rows'])} filas: p50 {p['search_p50_ms']:.2f} ms, "
         f"p95 {p['search_p95_ms']:.2f} ms (max {PERF_SEARCH_P95_MS:.0f}), "
         f"max {p['search_max_ms']:.2f} ms"

@@ -270,6 +270,10 @@ def test_modo_wal_y_version(tmp_path):
         assert c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert c.execute("PRAGMA user_version").fetchone()[0] == 1
         c.close()
+        # Se mira la conexión que escribe: 1 es NORMAL; FULL sincronizaría en cada registro.
+        assert s._conn().execute("PRAGMA synchronous").fetchone()[0] == 1
+        # Un checkpoint más frecuente multiplica los fsync; 0 dejaría crecer el WAL sin límite.
+        assert s._conn().execute("PRAGMA wal_autocheckpoint").fetchone()[0] >= 1000
 
 
 def test_esquema_futuro_no_se_toca(tmp_path):

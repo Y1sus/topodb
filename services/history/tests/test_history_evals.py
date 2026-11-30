@@ -1,6 +1,7 @@
 # Autor: Jesús Montalvo | jmontalvo_m@outlook.com
 # Ejecuta el eval determinístico del servicio history dentro de la puerta (sin rendimiento).
 import importlib.util
+import time
 from pathlib import Path
 
 import pytest
@@ -40,7 +41,23 @@ def test_eval_es_determinista():
 
 
 @pytest.mark.timing
+@pytest.mark.timeout(60)  # unos 400 fsync: con un disco lento el tope general de 5 s no alcanza
 def test_rendimiento_reducido():
     p = MOD.perf(10_000)
     assert p["search_p95_ms"] < MOD.PERF_SEARCH_P95_MS
-    assert p["record_rps"] > MOD.PERF_RECORD_RPS
+    # Por CPU: el reloj lo domina el fsync de cada checkpoint, o sea el disco de la máquina.
+    assert p["record_cpu_rps"] > MOD.PERF_RECORD_RPS
+
+
+@pytest.mark.timing
+def test_un_disco_lento_no_cuenta_como_registro_lento(monkeypatch):
+    real = MOD.HistoryStore.record
+
+    def con_espera(self, entry):
+        time.sleep(0.002)
+        return real(self, entry)
+
+    monkeypatch.setattr(MOD.HistoryStore, "record", con_espera)
+    p = MOD.perf(200)
+    assert p["record_rps"] < MOD.PERF_RECORD_RPS
+    assert p["record_cpu_rps"] > MOD.PERF_RECORD_RPS
