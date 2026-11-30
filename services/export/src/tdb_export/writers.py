@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from typing import Any, TextIO
 
 from tdb_export.errors import ExportError
-from tdb_export.values import csv_cell, dumps, to_jsonable, unique_names
+from tdb_export.values import csv_cell, dumps, dumps_object, to_jsonable, unique_names
 
 
 class _Base:
@@ -74,7 +74,11 @@ class _JsonObjects(_Base):
         for row in rows:
             if len(row) != n:
                 self._check(row)
-            out.append(dumps(dict(zip(keys, map(to_jsonable, row), strict=True))))
+            obj = dict(zip(keys, map(to_jsonable, row), strict=True))
+            try:
+                out.append(dumps(obj))
+            except TypeError:  # solo lo provoca un RawJson
+                out.append(dumps_object(obj))
         return out
 
 

@@ -35,8 +35,9 @@ def test_interval_llega_como_el_texto_del_servidor_tambien_al_cambiar_de_base(te
     assert len(srv.connections) == 2
     for raw in srv.connections:
         assert to_stable(_load(raw, INTERVAL, text.encode())) == text
-        array = f'{{"{text}",NULL}}'.encode()
-        assert to_stable(_load(raw, INTERVAL_ARRAY, array)) == [text, None]
+        array = f'{{"{text}",NULL}}'
+        loaded = to_stable(_load(raw, INTERVAL_ARRAY, array.encode()))
+        assert (loaded, loaded.nested()) == (array, [text, None])
 
 
 def test_el_cargador_no_toca_los_adaptadores_globales_de_psycopg():

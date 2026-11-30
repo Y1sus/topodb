@@ -1,7 +1,10 @@
 # Autor: Jesús Montalvo | jmontalvo_m@outlook.com
 # Prueba estructural: la tui solo importa paquetes tdb permitidos y Textual/stdlib.
 import ast
+import inspect
 from pathlib import Path
+
+from tdb_tui.app import TdbApp
 
 SRC = Path(__file__).parents[1] / "src" / "tdb_tui"
 FORBIDDEN = {"tdb_driver", "tdb_guard", "tdb_sqlparse", "tdb_tunnel", "tdb_secrets"}
@@ -36,6 +39,16 @@ def imported_modules(path: Path) -> set[str]:
 
 def test_hay_fuentes_que_revisar():
     assert len(list(SRC.glob("*.py"))) >= 8
+
+
+def test_ningun_mixin_de_la_app_tapa_un_metodo_de_otro():
+    owners: dict[str, list[str]] = {}
+    for cls in TdbApp.__mro__:
+        if cls.__module__.startswith("tdb_tui"):
+            for name, value in vars(cls).items():
+                if inspect.isfunction(value) and not name.startswith("__"):
+                    owners.setdefault(name, []).append(cls.__name__)
+    assert {name: found for name, found in owners.items() if len(found) > 1} == {}
 
 
 def test_tui_no_importa_driver_guard_sqlparse_tunnel_ni_secrets():

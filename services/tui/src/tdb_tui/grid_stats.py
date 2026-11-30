@@ -1,7 +1,7 @@
 # Autor: Jesús Montalvo | jmontalvo_m@outlook.com
 # Suma, promedio, mínimo y máximo de las celdas numéricas seleccionadas.
 """Puro. Suman enteros y decimales sin perder precisión; con algún flotante, la suma es flotante.
-NULL, booleanos y texto (aunque parezca número) no cuentan."""
+NULL, booleanos y texto (aunque parezca número) no cuentan; un JSON que es solo un número, sí."""
 
 from __future__ import annotations
 
@@ -10,6 +10,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from typing import Any
+
+from tdb_contracts import JsonText
+
+from tdb_tui.model import json_number
 
 SHOWN_DECIMALS = 6
 PRECISION = 80
@@ -25,9 +29,10 @@ class Stats:
 
 
 def numbers(values: Iterable[Any]) -> list[Any]:
+    plain = (json_number(v) if isinstance(v, JsonText) else v for v in values)
     return [
         v
-        for v in values
+        for v in plain
         if isinstance(v, (int, float, Decimal))
         and not isinstance(v, bool)
         and (isinstance(v, int) or math.isfinite(v))
@@ -61,7 +66,7 @@ def number_text(value: int | float | Decimal) -> str:
     whole, _, tail = text.partition(".")
     if len(tail) > SHOWN_DECIMALS:
         with localcontext() as ctx:
-            ctx.prec = PRECISION
+            ctx.prec = max(PRECISION, value.adjusted() + SHOWN_DECIMALS + 2)
             text = f"{value.quantize(Decimal(1).scaleb(-SHOWN_DECIMALS)):f}"
         whole, _, tail = text.partition(".")
     tail = tail.rstrip("0")

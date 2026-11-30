@@ -125,7 +125,7 @@ class TableEdits:
         elif action == "delete_row":
             self._toggle_delete(tab, row)
         elif action == "dup_row":
-            self._duplicate(tab, row)
+            self._duplicate_row(tab, row)
 
     # ------------------------------------------------------------ selección
 
@@ -310,7 +310,7 @@ class TableEdits:
             tab.edits.mark_delete(row, n)
         self._refresh(tab)
 
-    def _duplicate(self, tab: TableTab, row: int) -> None:
+    def _duplicate_row(self, tab: TableTab, row: int) -> None:
         """Fila nueva con los valores de la actual, sin la clave (se escribe a mano)."""
         key, _ = tab.edit_state()
         values = {}

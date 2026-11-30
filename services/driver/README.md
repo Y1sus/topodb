@@ -76,28 +76,40 @@ with drv:
 - Falla al cancelar: `CancelFailed` (sin credenciales).
 
 ### Tipos (`QueryResult.rows`)
-Las filas son tuplas de valores JSON-serializables y estables entre motores:
+Las filas son tuplas de valores JSON-serializables y estables (los de PostgreSQL compuestos son subclases de `str`):
 
 | Origen | Salida |
 |---|---|
-| `None`, `bool`, `int`, `float`, `str` | igual (subclases se normalizan al tipo base) |
+| `None`, `bool`, `int`, `float`, `str` | igual (subclases se normalizan al tipo base; `ServerText` pasa intacto) |
 | `Decimal` | `str` exacto (`"12.50"`) |
 | `datetime`, `date`, `time` | `isoformat()` (con offset si tiene zona) |
 | `timedelta` (TIME de MySQL/MariaDB) | `"[-]H:MM:SS[.ffffff]"`, horas sin tope |
 | `interval` de PostgreSQL | `str`: el texto del servidor (`"1 year 2 mons -3 days 04:05:06.789"`), sin convertir |
-| `interval[]` de PostgreSQL | lista (anidada si tiene varias dimensiones) de esos textos y `None` |
+| `json`, `jsonb` de PostgreSQL | `JsonText`: el texto exacto del servidor; `nested()` da dict, lista o escalar |
+| arreglos de PostgreSQL (incluidos `interval[]` y `jsonb[]`) | `ArrayText`: `{a,NULL}` como lo escribe el servidor; `nested()` da la lista |
 | `bytes`, `bytearray`, `memoryview` | `"0x"` + hex en minúsculas |
 | `UUID` | `str` |
 | `Enum` | su valor convertido |
-| `dict`, `list`, `tuple` | dict (claves `str`) y lista, recursivo |
+| `dict`, `list`, `tuple` (nunca desde `json` ni arreglos de PostgreSQL) | dict (claves `str`) y lista, recursivo |
 | `set`, `frozenset` | lista ordenada |
 | cualquier otro (`ipaddress`, rangos, ...) | `str(valor)` |
 
-`interval` (PostgreSQL): psycopg lo entregaría como `timedelta`, que cuenta cada mes como 30 días y cada año como 365 (`1 year 2 mons` se veía `10200:00:00`, otro valor, también al copiar, exportar o editar). `PgDriver._after_connect` registra en cada conexión (la inicial, la de `use_database` y la de una reconexión) un cargador que devuelve el texto del servidor; `interval[]` lo usa solo. No toca los adaptadores globales de psycopg. La cancelación (`cancel_safe`) no abre una sesión SQL ni lee filas.
+`interval` (PostgreSQL): psycopg lo entregaría como `timedelta`, que cuenta cada mes como 30 días y cada año como 365 (`1 year 2 mons` se veía `10200:00:00`, otro valor, también al copiar, exportar o editar). `PgDriver._after_connect` registra en cada conexión (la inicial, la de `use_database` y la de una reconexión) los cargadores de `pg_loaders.py`; el de `interval` devuelve el texto del servidor. No tocan los adaptadores globales de psycopg. La cancelación (`cancel_safe`) no abre una sesión SQL ni lee filas.
 - El texto sigue el `IntervalStyle` de la sesión (`postgres`, `postgres_verbose`, `sql_standard`, `iso_8601`). Antes, cualquiera distinto de `postgres` fallaba con `NotImplementedError`.
 - Una edición devuelve ese texto como parámetro y el servidor lo vuelve a leer: se conserva el valor en los cuatro estilos. Límite: con `sql_standard`, un texto copiado (p. ej. un `INSERT`) y ejecutado en una sesión con otro estilo puede cambiar de signo (`-3 4:05:06` es todo negativo ahí; en `postgres` se lee `-3 days +04:05:06`).
 - Se lee siempre en formato texto: el driver va por el protocolo extendido, que fija el formato incluso al hacer `FETCH` de un `DECLARE ... BINARY CURSOR` escrito por el usuario.
 - Pruebas: `tests/test_driver_interval.py`. Eval real: `evals/integration/test_driver_interval_eval.py` (está en el humo).
+
+#### `json`, `jsonb` y arreglos de PostgreSQL (`pg_loaders.py`)
+psycopg los entregaba como dict y lista: la cuadrícula mostraba `{'a': 1}`, un `INSERT` copiado no era válido y los decimales largos de `jsonb` se redondeaban. Ahora la celda es `ServerText` (contrato): un `str` igual a `col::text`.
+
+- Cubre `json`, `jsonb` y el arreglo de cada tipo integrado de `psycopg.postgres.types` (76). Los arreglos de enums, dominios y tipos de usuario o de extensiones ya llegaban como texto y siguen siendo `str` normal. Un dominio sobre `jsonb` llega como `JsonText`.
+- `nested()` corre el cargador original de psycopg (con adaptadores aislados, para que los elementos de `jsonb[]` no salgan como texto) y `to_stable`: da lo mismo que antes se entregaba, también con la conexión ya cerrada. Se crea al leer el resultado, así que usa el `DateStyle` y la zona de ese momento. El lector se comparte entre las celdas; no hay un closure por celda. Si no puede leerlo (p. ej. un entero JSON de miles de cifras), devuelve el texto; antes ese resultado fallaba al cargar.
+- `client_encoding = SQL_ASCII`: el texto se lee como UTF-8; si los bytes no lo son, la celda llega como `0x…` (igual que un texto en esa codificación) y la carga no falla.
+- Para editar o insertar se pasa `str(valor)` (`Value` no admite subclases): el servidor vuelve a leer su propio texto.
+- Las consultas internas de metadatos solo devuelven escalares.
+- Convertir la celda con `str()` (o cortarla) pierde la clase: el filtro por selección la trataría como texto.
+- Pruebas: `tests/test_driver_server_text.py`. Eval real: `evals/integration/test_driver_server_text_eval.py` (texto igual a `col::text`, `nested()` igual a psycopg, filtro por `jsonb` con decimal largo, edición e `INSERT` de ida y vuelta, `SQL_ASCII`, `use_database` y reconexión).
 
 `Column.type_name`: en resultados es el nombre del tipo del protocolo (MySQL: `LONG`, `VAR_STRING`, `NEWDECIMAL`; PostgreSQL: `int4`, `varchar(20)`). En `describe()` es el tipo SQL completo (`varchar(20)`, `numeric(10,2)`).
 
@@ -176,6 +188,8 @@ Para el árbol de esquema y la vista de datos de la tui. Mapeo en `schema.py` (r
 | fecha y hora | `'2024-01-02 03:04:05'` | igual, con `+00:00` si trae zona |
 
 Identificadores con `quote_mysql`/`quote_pg` (sin duplicar `%`: no hay parámetros).
+
+PostgreSQL, columnas `json`/`jsonb`: se compara `col::jsonb`. Un `JsonText` se usa tal cual (volver a codificarlo como JSON no hallaría ninguna fila); cualquier otro valor se escribe con `json.dumps`. Un `JsonText` fuera de una columna `json`/`jsonb` (también sin `column_type`) y un `ArrayText` en cualquier columna se rechazan.
 
 ## MongoDB (`MongoDriver`, `mongo_driver.py`)
 

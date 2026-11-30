@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from tdb_contracts import ChangeSet, EditKind, RowChange, TableSchema, Value
+from tdb_contracts import ChangeSet, EditKind, RowChange, ServerText, TableSchema, Value
 from tdb_contracts.edits import INT_MAX, INT_MIN
 
 from tdb_tui.model import cell_text
@@ -30,7 +30,8 @@ _INT = re.compile(r"^(tiny|small|medium|big)?int(eger)?\b|^(small|big)?serial\b|
 _FLOAT = re.compile(r"^(float|double|real)", re.I)
 _DECIMAL = re.compile(r"^(numeric|decimal|number|money)", re.I)
 _BOOL = re.compile(r"^bool(ean)?\b", re.I)
-READ_ONLY_VALUES = (dict, list, tuple, bytes, bytearray, memoryview)
+# `ServerText` (json y arreglos de PostgreSQL) es un `str`, pero se trata como un anidado
+READ_ONLY_VALUES = (dict, list, tuple, bytes, bytearray, memoryview, ServerText)
 
 
 def edit_block(

@@ -2,7 +2,7 @@
 <!-- Servicio export: exporta resultados a CSV, JSON o NDJSON en streaming y serializa selecciones. -->
 # export
 
-Escribe un resultado completo (todas las páginas de una consulta) a un archivo con memoria acotada por página. Solo stdlib; los tipos `QueryResult` y `Column` vienen de `contracts`. No edita `services/tui` (que exporta solo las filas ya cargadas).
+Escribe un resultado completo (todas las páginas de una consulta) a un archivo con memoria acotada por página. Stdlib más `contracts` (`QueryResult`, `Column`, `ServerText`, `JsonText`). No edita `services/tui` (que exporta solo las filas ya cargadas).
 
 ## API
 
@@ -69,9 +69,22 @@ Columnas repetidas en `json`/`ndjson`: la segunda `a` pasa a `a_2`, la tercera a
 | `bytes`, `bytearray`, `memoryview` | `0x` + hex | `base64:` + base64 |
 | `UUID`, `Enum` | `str` / valor | igual |
 | `list`, `tuple`, `set`, `dict` | JSON compacto en la celda | anidado (profundidad máx. 32) |
+| `ArrayText` | texto del servidor (`{a,NULL}`) | anidado (`nested()`); el texto como cadena si no se puede leer |
+| `JsonText` | texto del servidor, con sus espacios y saltos | el mismo JSON como fragmento, sin espacio fuera de las cadenas |
 | cualquier otro | `str()` (si falla `repr()`, o `<NombreTipo>`) | igual |
 
 Un tipo raro nunca lanza. Surrogates sueltos en texto se escriben como `?`.
+
+### json, jsonb y arreglos de PostgreSQL
+
+Llegan del driver como `JsonText` y `ArrayText` (`contracts`, subclases de `str`). MySQL y MongoDB no los usan.
+
+- CSV, TSV y Markdown escriben el texto del servidor, que es lo que `COPY` acepta. En Markdown los saltos de un `json` salen como `<br>`.
+- JSON y NDJSON salen anidados. Un `JsonText` no se relee: los números conservan todos sus dígitos (`12345678901234567890.123`) y un `json` con claves repetidas las conserva. Un escape como `\u00e9` queda como lo escribió el servidor.
+- Solo se quitan espacio, tabulador, `\r` y `\n` fuera de las cadenas (el tipo `json` conserva saltos y romperían NDJSON). La expresión es posesiva: tiempo lineal.
+- La fidelidad depende de que el texto sea JSON válido, como garantiza el servidor: no se valida al escribir.
+- Un `JsonText` metido dentro de una lista o un `dict` se convierte con `nested()`.
+- El escritor solo paga el armado manual en las filas que traen un `JsonText`; el resto sigue el mismo camino de siempre.
 
 ## Atomicidad y destino
 
@@ -82,7 +95,7 @@ Un tipo raro nunca lanza. Surrogates sueltos en texto se escriben como `?`.
 
 ## formula_guard
 
-`formula_guard=True` antepone `'` a las celdas CSV de texto (y a los nombres de columna) que empiezan con `=`, `+`, `-`, `@`, tab o CR, para evitar inyección de fórmulas en hojas de cálculo. No toca números (`-5` entero, float o `Decimal` se escribe tal cual), solo valores `str`. Por defecto es `False` (el archivo reproduce el dato exacto); la tui debería activarlo al exportar para abrir en hojas de cálculo. No afecta a JSON/NDJSON.
+`formula_guard=True` antepone `'` a las celdas CSV de texto (y a los nombres de columna) que empiezan con `=`, `+`, `-`, `@`, tab o CR, para evitar inyección de fórmulas en hojas de cálculo. No toca números (`-5` entero, float, `Decimal` o un `jsonb` numérico se escribe tal cual), solo valores `str`, incluido el resto del texto del servidor. Por defecto es `False` (el archivo reproduce el dato exacto); la tui debería activarlo al exportar para abrir en hojas de cálculo. No afecta a JSON/NDJSON.
 
 ## Copiar una selección (portapapeles)
 
@@ -124,4 +137,4 @@ uv run pytest services/export -q -n 8              # puerta (~2 s)
 uv run python services/export/evals/run_evals.py   # eval completo con rendimiento (~3 s)
 ```
 
-`evals/run_evals.py`: 300 casos aleatorios (semilla fija) con valores hostiles, los 3 formatos de archivo, una selección hostil en cada formato de portapapeles, relectura con un parser independiente (CSV con parser RFC 4180 propio, JSON con `json`), ausencia de temporales, errores y cancelaciones inyectados, más 2 000 000 filas con pico < 50 MB (solo en `main()`, en un subproceso). Umbral 100 %. Resultados en `evals/results.jsonl` (ignorado por git).
+`evals/run_evals.py`: 300 casos aleatorios (semilla fija) con valores hostiles, los 3 formatos de archivo, una selección hostil en cada formato de portapapeles, relectura con un parser independiente (CSV con parser RFC 4180 propio, JSON con `json`), ausencia de temporales, errores y cancelaciones inyectados, 200 filas de `JsonText`/`ArrayText` con espacio aleatorio contra un fragmento armado token a token, más 2 000 000 filas con pico < 50 MB (solo en `main()`, en un subproceso). Umbral 100 %. Resultados en `evals/results.jsonl` (ignorado por git).

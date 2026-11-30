@@ -208,8 +208,11 @@ Las notas «eval real pendiente» de P1 a P6 ya tienen al menos un caso en `scri
 
 Corregido (2026-11-27): el `interval` de PostgreSQL llega como el texto del servidor (antes `1 year 2 mons` se veía `10200:00:00`). Las cuadrículas muestran los datos literales: un salto real sale `↵`, un tabulador `⇥` y un `\n` escrito sigue como texto. Antes los corchetes de un dato se leían como formato (`a[/]b` cerraba la aplicación) y los controles de terminal llegaban a la pantalla.
 
+Corregido (2026-11-30): en PostgreSQL, `json`, `jsonb` y los arreglos llegan como el texto del servidor (antes se veían y copiaban como `{'a': 1}`, «Copiar como INSERT» no era válido y un decimal largo de `jsonb` se redondeaba). «Duplicar fila como nueva» vuelve a funcionar (fallaba con `AttributeError`). El CI usa `checkout@v7` y `setup-uv@v10.4.0`.
+
 Defectos conocidos, sin corregir:
-- Un valor `jsonb` o de arreglo de PostgreSQL se muestra, se copia y se copia como `INSERT` con la forma de Python (`{'a': 1}`, `['1 year', None]`), que no es un literal válido (`cell_text` e `insert_value` en `services/tui`).
+- En una celda NULL o en una fila nueva, `integer[]`, `numeric[]` y `boolean[]` se validan como un número o booleano suelto y rechazan `{1,2}` (`edit_model.kind_of` en `services/tui`).
+- En un resultado de consulta, un arreglo de enums muestra como tipo su número interno.
 - El editor de celda es de una línea y muestra juntas las partes de un valor con saltos; el valor se conserva.
 
 ## Pendientes tuyos

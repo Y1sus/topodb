@@ -59,8 +59,10 @@ class CopyView:
 
 def insert_value(value: Any) -> Any:
     """Valor admitido por un `ChangeSet`; lo demás (fecha, decimal, anidados) va como texto."""
-    if value is None or isinstance(value, (bool, str, bytes)):
+    if value is None or isinstance(value, (bool, bytes)):
         return value
+    if isinstance(value, str):
+        return str(value)  # `RowChange` no admite subclases como `ServerText`
     if isinstance(value, int):
         return value if -(1 << 63) <= value < (1 << 64) else str(value)
     if isinstance(value, float):

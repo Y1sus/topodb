@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import re
 from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Any
 
 from rich.text import Text
-from tdb_contracts import Connection, Engine, Environment, Policy
+from tdb_contracts import Connection, Engine, Environment, JsonText, Policy
 from textual.color import Color
 
 from tdb_tui.theme import NEUTRAL, PROD_FALLBACK
@@ -23,6 +24,11 @@ UNSAFE_RE = re.compile(
     "[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]"
 )
 _BREAKS = {"\n": ("↵", "\\n"), "\t": ("⇥", "\\t"), "\r": ("␍", "\\r")}
+_JSON_NUMBER = re.compile(
+    r"[ \t\n\r]*(-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)[ \t\n\r]*"
+)
+MAX_NUMBER_TEXT = 1100
+MAX_NUMBER_EXPONENT = 1000
 
 
 def parse_color(value: str, fallback: str = DEFAULT_COLOR) -> Color:
@@ -110,6 +116,25 @@ def visible_text(
     return out
 
 
+def json_number(value: Any) -> int | Decimal | None:
+    """Número de un `JsonText` que es solo un número, sin perder dígitos; si no (también `"5"`,
+    `true` o un exponente desmesurado), `None`. Mira el texto: nunca llama a `nested()`."""
+    if not isinstance(value, JsonText) or len(value) > MAX_NUMBER_TEXT:
+        return None
+    found = _JSON_NUMBER.fullmatch(value)
+    if found is None:
+        return None
+    text = found.group(1)
+    if text.removeprefix("-").isdigit():
+        return int(text)
+    try:
+        number = Decimal(text)
+    except ArithmeticError:
+        return None
+    fits = number.is_finite() and abs(number.adjusted()) <= MAX_NUMBER_EXPONENT
+    return number if fits else None
+
+
 def sort_key(value: Any) -> tuple[int, int, Any]:
     """Orden total entre None, números, texto y otros tipos (NULL al final)."""
     if value is None:
@@ -119,7 +144,8 @@ def sort_key(value: Any) -> tuple[int, int, Any]:
     if isinstance(value, (int, float)):
         return (0, 0, value) if value == value else (0, 1, 0)
     if isinstance(value, str):
-        return (0, 2, value)
+        number = json_number(value)
+        return (0, 2, value) if number is None else (0, 0, number)
     if isinstance(value, (bytes, bytearray, memoryview)):
         return (0, 3, bytes(value))
     return (0, 4, str(value))

@@ -5,16 +5,36 @@ from __future__ import annotations
 import base64
 import json
 import math
+import re
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
 from typing import Any
 from uuid import UUID
 
+from tdb_contracts import JsonText, ServerText
+
 MAX_DEPTH = 32
 BYTES_PREFIX = "base64:"
 _BYTES = (bytes, bytearray, memoryview)
+_JSON_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*+)(?:\.[0-9]++)?(?:[eE][+-]?[0-9]++)?")
 _dumps = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode
+# Tramos sin espacio en blanco, cadenas incluidas. Posesivo y con cierre opcional: siempre lineal.
+_JSON_RUNS = re.compile(r'(?:[^" \t\n\r]++|"[^"\\]*+(?:\\.[^"\\]*+)*+"?)++', re.DOTALL)
+
+
+class RawJson:
+    """Fragmento JSON ya escrito. No es serializable: la fila se arma con `dumps_object`."""
+
+    __slots__ = ("text",)
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+def compact_json(text: str) -> str:
+    """JSON válido sin el espacio en blanco fuera de las cadenas; no relee ningún valor."""
+    return "".join(_JSON_RUNS.findall(text))
 
 
 def _int(v: int) -> int | str:
@@ -46,6 +66,7 @@ def _fallback(v: Any) -> str:
 
 
 def to_jsonable(v: Any, depth: int = 0) -> Any:
+    """Valor listo para `dumps`, salvo un `JsonText` en la raíz, que sale como `RawJson`."""
     t = type(v)
     if v is None or t is bool or t is str:
         return v
@@ -71,7 +92,11 @@ def _convert(v: Any, depth: int) -> Any:
     if isinstance(v, float):
         return to_jsonable(float(v))
     if isinstance(v, str):
-        return str.__str__(v)
+        if not isinstance(v, ServerText):
+            return str.__str__(v)
+        if depth == 0 and isinstance(v, JsonText):
+            return RawJson(compact_json(v))
+        return to_jsonable(v.nested(), depth)
     if isinstance(v, _BYTES):
         return BYTES_PREFIX + base64.b64encode(bytes(v)).decode("ascii")
     if isinstance(v, Decimal):
@@ -106,6 +131,10 @@ def csv_cell(v: Any, guard: bool = False) -> str:
         return repr(v)
     if isinstance(v, _BYTES):
         return "0x" + bytes(v).hex()
+    if isinstance(v, ServerText):
+        text = str.__str__(v)
+        number = isinstance(v, JsonText) and _JSON_NUMBER.fullmatch(text)
+        return text if number else csv_cell(text, guard)
     j = to_jsonable(v)
     if isinstance(v, str):
         return csv_cell(j, guard)
@@ -134,3 +163,11 @@ def unique_names(names: list[str]) -> list[str]:
 
 def dumps(obj: Any) -> str:
     return _dumps(obj)
+
+
+def dumps_object(obj: dict[str, Any]) -> str:
+    """Como `dumps` para una fila que trae fragmentos `RawJson`."""
+    cells = (
+        f"{_dumps(k)}:{v.text if isinstance(v, RawJson) else _dumps(v)}" for k, v in obj.items()
+    )
+    return "{" + ",".join(cells) + "}"

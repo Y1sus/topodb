@@ -12,7 +12,7 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
-from tdb_tui.edit_model import EditBuffer
+from tdb_tui.edit_model import EditBuffer, editable_value
 from tdb_tui.model import cell_text
 
 Text = str | None
@@ -105,6 +105,7 @@ def restore_pending(
             and set(orig) == set(new)
             and all(c in index for c in new)
             and all(_text(rows[row][index[c]]) == orig[c] for c in orig)
+            and all(editable_value(rows[row][index[c]]) for c in new)
         )
         if valid:
             buf.updates[row] = dict(new)  # type: ignore[index]

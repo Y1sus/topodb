@@ -175,6 +175,8 @@ Los caracteres que no se ven salen como marcas atenuadas:
 
 Un `\n` escrito en el dato (barra y letra) sale como texto normal, sin atenuar: así se distingue de un salto de línea real. Acentos, japonés (incluido su espacio ancho), emoji y espacios duros se ven intactos. Una celda muestra hasta 200 caracteres y termina en `…`.
 
+En PostgreSQL, `json`, `jsonb` y los arreglos se ven, se copian y se insertan como los escribe el servidor: `{"a": 1}`, `{x,NULL,"a,b"}`, con todos sus decimales. Una cadena `jsonb` lleva comillas (`"abc"`) y un `null` de JSON se ve `null`, distinto del NULL de la base. Una columna `json` conserva sus espacios y saltos. Esas celdas son de solo lectura (las que están en NULL se editan como las demás). En una selección, un `jsonb` que es un número ordena, suma y promedia como número. Los arreglos de tipos creados por ti (enums y dominios) siguen siendo texto editable. MySQL y MongoDB no cambian.
+
 Es solo la vista: copiar, exportar, ordenar, filtrar y editar usan el valor real. El campo de edición es de una línea y no dibuja las marcas: un valor con saltos se ve junto en él, pero se conserva entero y, si lo confirmas sin cambiarlo, no queda ningún cambio pendiente.
 
 Fuera de las cuadrículas (árbol, editor, pestañas, avisos y ventanas) los controles simplemente no se dibujan: ningún dato puede mandar órdenes a la terminal.
@@ -246,7 +248,8 @@ null = ""         # texto de NULL en CSV, TSV y Markdown
 Clic derecho > «Copiar como» copia con otro formato sin cambiar el predeterminado: la selección o, si no hay, todo lo cargado.
 
 - En CSV y TSV un texto que empieza con `=`, `+`, `-`, `@`, tabulador o retorno lleva una comilla delante, para que una hoja de cálculo no lo ejecute como fórmula.
-- **INSERT** lo genera la sesión (el mismo citado de la vista previa de cambios), así que la conexión debe estar abierta. En los resultados de una consulta no hay tabla: sale `mi_tabla` y hay que reemplazarlo. Fechas, decimales y valores anidados van como texto; en MongoDB eso incluye `ObjectId`.
+- **INSERT** lo genera la sesión (el mismo citado de la vista previa de cambios), así que la conexión debe estar abierta. En los resultados de una consulta no hay tabla: sale `mi_tabla` y hay que reemplazarlo. Fechas, decimales y valores anidados van como texto (en PostgreSQL, `json` y arreglos con el literal del servidor); en MongoDB eso incluye `ObjectId`.
+- En PostgreSQL, copiar como JSON o NDJSON deja los `json` y arreglos anidados; CSV, TSV y Markdown llevan el texto del servidor (`{1,2}`).
 - Solo se copia lo cargado; si quedan páginas, se avisa. Tope: 100 000 celdas o 5 MB (para más, `Exportar`).
 - Lo copiado no se guarda en el historial ni en los registros.
 - En kitty `shift`+clic lo usa la terminal para su propia selección: usa arrastrar o `shift`+flechas.
@@ -383,6 +386,8 @@ Los saltos entre paneles (`alt+h/j/k/l`, ver [Atajos](#atajos)) valen en los dos
 |---|---|
 | `f2` / `f3` | CSV / JSON de lo ya cargado (con el foco en la cuadrícula de datos, `f2` edita la celda). |
 | `ctrl+shift+e` | Todo el resultado: re-ejecuta la sentencia con confirmación del guardia y escribe en streaming (memoria constante). Formatos csv, json y ndjson; pide ruta y confirma antes de sobrescribir. `Esc` cancela. |
+
+En PostgreSQL, JSON y NDJSON escriben `json` y `jsonb` con sus decimales completos y los arreglos anidados; CSV lleva el texto del servidor, que es el que acepta `COPY`.
 
 Los CSV protegen contra inyección de fórmulas (las celdas que empiezan con `=`, `+`, `-` o `@` llevan `'` delante). Los archivos son 0600.
 

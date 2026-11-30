@@ -10,6 +10,7 @@ Esquemas compartidos entre servicios. Paquete `tdb_contracts` (dataclasses froze
 | `Statement`, `StatementKind` | `statement.py` | driver (mínimo), sqlparse y guard en Fase 2 |
 | `QueryResult`, `Column` | `result.py` | driver, tui |
 | `RowChange`, `ChangeSet`, `EditKind`, `Value` | `edits.py` | tui (grid editable), session, driver |
+| `ServerText`, `JsonText`, `ArrayText` | `server_text.py` | driver, export, tui |
 
 | `Risk`, `Action` (orden `allow < confirm < confirm_typing_name < block`), `Policy`, `Decision`, `ScriptDecision` | `risk.py`, `policy.py`, `decision.py` | sqlparse (riesgos), guard, config (`policies.toml`), tui |
 | `StatementReport` | `report.py` | driver, tui, history |
@@ -29,6 +30,7 @@ Esquemas compartidos entre servicios. Paquete `tdb_contracts` (dataclasses froze
 - `StatementReport.warnings` (v7): tupla de advertencias del servidor, opcional (`()` no se serializa). Máximo `MAX_WARNINGS = 20` textos de 1 a `MAX_WARNING_LEN = 200` caracteres, sin saltos ni caracteres de control; `from_dict` rechaza cualquier violación con la ruta `warnings[i]`. `clean_warnings(items)` normaliza sin lanzar (descarta no texto y vacíos, cambia controles por espacio, recorta con `…`, tope 20) y lo usan driver y session. Las filas afectadas NO tienen campo nuevo: se reutiliza `rows_affected` (`None` si el motor no da conteo). No se agregó a `HistoryEntry`.
 - `ChangeSet(table, database, changes)` y `RowChange(kind, key, values)` (v6, `edits.py`): `kind` es `update`, `insert` o `delete`. `update` y `delete` exigen `key` (la clave primaria o única, sin NULL); `update` e `insert` exigen `values`; `insert` no admite `key` y `delete` no admite `values`. Un `ChangeSet` lleva de 1 a 5000 cambios. Nombres de tabla, base y columna: no vacíos, hasta 128 caracteres, sin caracteres de control; hasta 1024 columnas por mapa. `Value` = `None | bool | int | float | str | bytes`: enteros de 64 bits, `NaN` e infinitos rechazados, `str` y `bytes` de hasta 1 MiB (el texto debe ser UTF-8 válido). En `to_dict` los `bytes` van como `{"$b64": "<base64>"}` y la ida y vuelta conserva el tipo exacto. Una columna llamada `password` es válida (las claves prohibidas aplican solo a la estructura, no a los nombres de columna). Los constructores validan igual que `from_dict`, copian los mapas y los dataclasses son hashables; tratar los mapas como inmutables. `ChangeSet` no se persiste, por eso no lleva `schema_version`.
 - `schema_version` es opcional en la entrada; si aparece, debe ser el actual.
+- `ServerText` (`server_text.py`): un `str` con el texto exacto del servidor y `nested()` para la forma estructurada, leída solo cuando se pide. En PostgreSQL, `json` y `jsonb` llegan como `JsonText` y los arreglos como `ArrayText`; MySQL y MongoDB no los usan. Quien necesite saber si un valor es compuesto usa `isinstance`, nunca el nombre del tipo. `Value` no admite subclases: para editar o insertar se pasa `str(valor)`. No cambia la forma serializada (sigue siendo texto), así que `SCHEMA_VERSION` no sube.
 
 ## Cambiar un contrato
 

@@ -8,6 +8,8 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
+from tdb_contracts import ServerText
+
 
 def _timedelta_text(value: timedelta) -> str:
     micros = (value.days * 86400 + value.seconds) * 1_000_000 + value.microseconds
@@ -21,7 +23,7 @@ def _timedelta_text(value: timedelta) -> str:
 
 
 def to_stable(value: Any) -> Any:
-    if value is None or type(value) in (bool, int, float, str):
+    if value is None or type(value) in (bool, int, float, str) or isinstance(value, ServerText):
         return value
     if isinstance(value, Enum):
         return to_stable(value.value)

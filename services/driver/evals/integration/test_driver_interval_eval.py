@@ -22,7 +22,7 @@ ROWS = [
 def _read(driver, fetch_size=2):
     """Pagina con el cursor del servidor (DECLARE y varios FETCH)."""
     cur = driver.execute(
-        Statement(f"SELECT id, iv, iv::text, ivs, ivs::text[] FROM {TABLE} ORDER BY id"),
+        Statement(f"SELECT id, iv, iv::text, ivs, ivs::text FROM {TABLE} ORDER BY id"),
         fetch_size=fetch_size,
     )
     rows = []
@@ -89,7 +89,10 @@ def test_driver_interval_text(engine, driver_factory, record):
             {
                 "rows_equal_server_text": _matches(rows),
                 "first_value_ok": int(rows[0][1] == "1 year 2 mons"),
-                "array_ok": int(rows[0][3] == ["1 year 2 mons", "-3 days", None]),
+                "array_ok": int(
+                    rows[0][3] == '{"1 year 2 mons","-3 days",NULL}'
+                    and rows[0][3].nested() == ["1 year 2 mons", "-3 days", None]
+                ),
                 "null_ok": int(rows[4][1] is None and rows[4][3] is None),
                 "returning_equal": sum(r[1] == r[2] for r in returned),
                 "applied": applied,

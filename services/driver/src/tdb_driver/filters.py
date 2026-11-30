@@ -14,7 +14,7 @@ from decimal import Decimal
 from typing import Any
 
 from bson import Binary, Decimal128, ObjectId
-from tdb_contracts import Engine
+from tdb_contracts import ArrayText, Engine, JsonText
 
 from tdb_driver.edits import (
     _OBJECT_ID,
@@ -36,6 +36,7 @@ _ISO_UTC = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3}000)?\+00:00", r
 _UUID_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _DECIMAL_TEXT = re.compile(r"-?\d+(?:\.\d+)?(?:E[+-]\d+)?", re.ASCII)
 _BSON_TEXT = re.compile(r"MinKey|MaxKey|Timestamp\(\d+, \d+\)", re.ASCII)
+_NO_ARRAY = "un arreglo no se puede comparar"
 _PG_ESCAPES = {"\\": "\\\\", "'": "''", "\n": "\\n", "\r": "\\r", "\t": "\\t"}
 
 
@@ -111,6 +112,10 @@ def _sql_value(engine: Engine, value: Any) -> str:
             text = Decimal.__format__(value, "f")
         # PostgreSQL: entre comillas toma el tipo de la columna (un real no iguala a un numeric).
         return f"'{text}'" if postgres else text
+    if isinstance(value, ArrayText):
+        raise _Unfit(_NO_ARRAY)
+    if isinstance(value, JsonText):
+        raise _Unfit("un documento JSON solo se compara en una columna json o jsonb")
     if isinstance(value, str):
         text = _check_text(str.__str__(value))
         if engine is Engine.MYSQL and _is_json_container(text):
@@ -233,10 +238,15 @@ def _typed(engine: Engine, ident: str, kind: str) -> tuple[str, Callable[[Any], 
 
 
 def _pg_json(value: Any) -> str:
-    try:
-        text = json.dumps(value, ensure_ascii=False, allow_nan=False)
-    except (TypeError, ValueError, RecursionError):
-        raise _Unfit("el documento no se puede volver a escribir como JSON") from None
+    if isinstance(value, ArrayText):
+        raise _Unfit(_NO_ARRAY)
+    if isinstance(value, JsonText):  # ya es JSON: codificarlo otra vez no hallaría ninguna fila
+        text = _check_text(str.__str__(value))
+    else:
+        try:
+            text = json.dumps(value, ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError, RecursionError):
+            raise _Unfit("el documento no se puede volver a escribir como JSON") from None
     return _sql_string(Engine.POSTGRESQL, text)
 
 

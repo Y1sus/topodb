@@ -25,7 +25,7 @@ for _p in (SRC, CONTRACTS):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from tdb_contracts import Column, QueryResult  # noqa: E402
+from tdb_contracts import ArrayText, Column, JsonText, QueryResult  # noqa: E402
 from tdb_export import (  # noqa: E402
     COPY_FORMATS,
     ExportCancelled,
@@ -400,6 +400,74 @@ def _selection_checks() -> dict[str, bool]:
     return out
 
 
+JSON_STRINGS = [*TEXTS[:20], "a  b", "\\", '\\" ', "fin\\", "\u2028 \u2029", "\u00a0 \x85"]
+JSON_SPACES = ["", "", " ", "\n", "\r\n", "\t", "  \n  "]
+LONG_NUMBERS = ["12345678901234567890.123", "-0.10", "1e400", "9" * 40]
+
+
+def _json_tokens(rng: random.Random, depth: int = 0) -> list[str]:
+    k = rng.randrange(6 if depth < 4 else 4)
+    if k == 0:
+        return [rng.choice(["null", "true", "false"])]
+    if k == 1:
+        return [rng.choice(LONG_NUMBERS)]
+    if k in (2, 3):
+        return [json.dumps(rng.choice(JSON_STRINGS), ensure_ascii=rng.random() < 0.3)]
+    tokens = ["[" if k == 4 else "{"]
+    for i in range(rng.randrange(4)):
+        if i:
+            tokens.append(",")
+        if k == 5:
+            tokens += [json.dumps(f"{i} {rng.choice(JSON_STRINGS)}", ensure_ascii=False), ":"]
+        tokens += _json_tokens(rng, depth + 1)
+    tokens.append("]" if k == 4 else "}")
+    return tokens
+
+
+def _server_text_checks(cases: int = 200) -> dict[str, bool]:
+    """json y arreglos como texto del servidor; el fragmento esperado se arma token a token."""
+    rng = random.Random(SEED + 1)
+    rows, lines, cells = [], [], []
+    for i in range(cases):
+        tokens = _json_tokens(rng)
+        spaced = "".join(rng.choice(JSON_SPACES) + t for t in tokens) + rng.choice(JSON_SPACES)
+        items = [rng.choice(["x", "a,b", 'q"q', None]) for _ in range(rng.randrange(4))]
+        literal = "{" + ",".join("NULL" if x is None else json.dumps(x) for x in items) + "}"
+        rows.append((i, JsonText(spaced), ArrayText(literal, lambda _, v=items: v)))
+        array = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+        lines.append(f'{{"i":{i},"j":{"".join(tokens)},"a":{array}}}')
+        cells.append([str(i), spaced, literal])
+    cols = tuple(Column(n, "x") for n in ("i", "j", "a"))
+    pg = QueryResult(cols, tuple(rows))
+    want = {
+        "csv": [["i", "j", "a"], *cells],
+        "json": "[\n  " + ",\n  ".join(lines) + "\n]\n",
+        "ndjson": "\n".join(lines) + "\n",
+    }
+    out: dict[str, bool] = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for fmt in FORMATS:
+            dest = Path(tmp) / f"s.{fmt}"
+            export_pages([pg], dest, fmt)
+            data = dest.read_bytes()
+            got = parse_csv(data) if fmt == "csv" else data.decode("utf-8")
+            out[f"fijo:texto_servidor:{fmt}"] = got == want[fmt]
+            copied = render_selection(["i", "j", "a"], rows, fmt)
+            if fmt == "csv":
+                reader = csv.reader(io.StringIO(copied, newline=""), strict=True)
+                ok = list(reader) == want[fmt]
+            else:
+                ok = copied + "\n" == want[fmt]
+            out[f"fijo:texto_servidor:portapapeles:{fmt}"] = ok
+    for i, line in enumerate(lines):
+        try:
+            json.loads(line, parse_float=str, parse_constant=_no_const)
+            out[f"texto_servidor{i}:json_valido"] = True
+        except ValueError:
+            out[f"texto_servidor{i}:json_valido"] = False
+    return out
+
+
 _PERF_SCRIPT = """
 import resource, sys, time
 sys.path[:0] = sys.argv[1:3]
@@ -450,6 +518,7 @@ def run(cases: int = CASES, with_perf: bool = False) -> dict[str, Any]:
         checks.update(_case_checks(i, rng))
     checks.update(_fixed_checks())
     checks.update(_selection_checks())
+    checks.update(_server_text_checks())
     result_perf = None
     if with_perf:
         result_perf = perf()

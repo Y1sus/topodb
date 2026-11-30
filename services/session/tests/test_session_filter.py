@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 from table_fakes import RigT
-from tdb_contracts import Engine, StatementKind
+from tdb_contracts import ArrayText, Engine, JsonText, StatementKind
 from tdb_driver import parse_mongo_plan
 from tdb_mongoparse import parse_script as parse_mongo
 from tdb_session import FilterRejected, SessionClosed
@@ -271,3 +271,11 @@ def test_un_intervalo_se_rechaza_y_un_null_sigue_valiendo():
     with pytest.raises(FilterRejected, match="intervalo"):
         filter_condition(Engine.POSTGRESQL, "c", ["26:00:00"], column_type="interval")
     assert filter_condition(Engine.POSTGRESQL, "c", [None], column_type="jsonb") == '"c" IS NULL'
+
+
+def test_el_texto_json_del_servidor_se_filtra_tal_cual_y_un_arreglo_se_rechaza():
+    value = JsonText('{"n": 12345678901234567890.123}')
+    where = filter_condition(Engine.POSTGRESQL, "c", [value], column_type="jsonb")
+    assert where == f"\"c\"::jsonb = '{value}'"
+    with pytest.raises(FilterRejected, match="arreglo"):
+        filter_condition(Engine.POSTGRESQL, "c", [ArrayText("{a,b}")], column_type="text[]")

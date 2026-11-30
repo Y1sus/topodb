@@ -34,10 +34,14 @@ from tdb_contracts.policy import RULE_KEYS, Policy
 from tdb_contracts.report import MAX_WARNING_LEN, MAX_WARNINGS, StatementReport, clean_warnings
 from tdb_contracts.result import Column, QueryResult
 from tdb_contracts.risk import Action, Risk, stricter
+from tdb_contracts.server_text import ArrayText, JsonText, ServerText
 from tdb_contracts.statement import Statement, StatementKind
 from tdb_contracts.version import SCHEMA_VERSION
 
 __all__ = [
+    "ArrayText",
+    "JsonText",
+    "ServerText",
     "TableSchema",
     "SchemaSnapshot",
     "SchemaDiff",
