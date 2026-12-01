@@ -137,6 +137,8 @@ def editor_items(
         SEP,
         MenuItem("history", "Historial", h("history")),
         MenuItem("export", "Exportar", children=_export_children(keymap)),
+        SEP,
+        MenuItem("toggle_comment", "Comentar o descomentar", h("toggle_comment")),
     ]
 
 

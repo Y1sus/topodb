@@ -18,12 +18,18 @@ from pathlib import Path
 
 from tdb_config import ConfigError
 from textual.binding import Binding
-from textual.keys import Keys, _character_to_key, key_to_character
+from textual.keys import (
+    KEY_NAME_REPLACEMENTS,
+    Keys,
+    _character_to_key,
+    key_to_character,
+)
 
 KEYMAP: dict[str, tuple[str, ...]] = {
     "execute": ("ctrl+enter", "f5", "ctrl+e", "super+enter"),
     "execute_all": ("f6",),
     "cancel_run": ("escape",),
+    "toggle_comment": ("ctrl+slash", "ctrl+underscore", "ctrl+shift+7"),
     "new_tab": ("ctrl+n",),
     "close_tab": ("ctrl+w",),
     "prev_tab": ("alt+ctrl+left",),
@@ -73,6 +79,7 @@ DESCRIPTIONS: dict[str, str] = {
     "execute": "Ejecutar",
     "execute_all": "Ejecutar todo",
     "cancel_run": "Cancelar",
+    "toggle_comment": "Editor: comentar líneas",
     "new_tab": "Nueva pestaña",
     "close_tab": "Cerrar pestaña",
     "prev_tab": "Pestaña anterior",
@@ -153,7 +160,9 @@ def help_rows(keymap: Mapping[str, tuple[str, ...]] = KEYMAP) -> list[tuple[str,
 
 KEYMAP_FILE = "keymap.toml"
 MODIFIERS = frozenset({"alt", "ctrl", "hyper", "meta", "shift", "super"})
-NAMED_KEYS = frozenset(k.value.rpartition("+")[2] for k in Keys if not k.value.startswith("<"))
+NAMED_KEYS = frozenset(
+    k.value.rpartition("+")[2] for k in Keys if not k.value.startswith("<")
+) | frozenset(KEY_NAME_REPLACEMENTS.values())  # `slash`, `underscore`: así las emite Textual
 Loader = Callable[[Path, Collection[str]], Mapping[str, Iterable[str]]]
 
 

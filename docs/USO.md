@@ -264,12 +264,15 @@ Clic derecho > «Copiar como» copia con otro formato sin cambiar el predetermin
 | Clic en `▶ Ejecutar` / `■ Detener` (barra sobre el editor) | Lo mismo que `f5` y que `esc`; el rótulo dice cuál toca. |
 | `f8` | Trae la página siguiente de resultados. |
 | `ctrl+space` o `ctrl+@` | Autocompletar (también automático tras `.` o 2 caracteres). |
+| `ctrl+/` (`ctrl+_`, `ctrl+shift+7`) o clic derecho > «Comentar o descomentar» | Comenta o descomenta la línea o las líneas seleccionadas. |
 | `ctrl+r`, `alt+shift+r` | Reconectar. En [modo vim](#modo-vim), con el foco en el editor, `ctrl+r` es rehacer. |
 | `alt+v` | Alternar editor vim/normal. |
 
 `f5` y `ctrl+e` llegan en cualquier terminal. `ctrl+enter` y `cmd+enter` dependen de la terminal: en kitty hace falta un `map` (ver [docs/terminal.md](terminal.md)).
 
 **Qué sentencia corre.** Con texto seleccionado, todas las sentencias de la selección. Sin selección, la sentencia que contiene el cursor; si el cursor está entre sentencias o tras el último `;`, la anterior más cercana. Con sesión abierta, la barra de estado dice «Ejecutará: línea N» o «líneas N-M». El fondo sutil sobre esas líneas está apagado de fábrica: paleta > «Resaltar la sentencia a ejecutar» (vale hasta salir).
+
+**Comentar líneas.** `ctrl+/` usa `-- ` en SQL y `// ` en MongoDB, sobre la línea del cursor (que luego baja una) o sobre las líneas de la selección (si termina en la columna 0, esa última no cuenta). Si todas las líneas no vacías ya están comentadas, las descomenta; si no, comenta todas a la altura de la sangría mínima. Las líneas vacías no cambian. En MySQL, MariaDB y sin conexión, `--x` (sin espacio) no es un comentario: se comenta otra vez; en PostgreSQL sí lo es y se descomenta. `#` y `/* */` no se tocan. Se deshace de una vez (`ctrl+z`; en vim, `u`). En [modo vim](#modo-vim) funciona en Normal, Insert (sigues en Insert) y Visual (vuelve a Normal). La tecla llega distinta según la terminal: ver [terminal.md](terminal.md#comentar-con-ctrl).
 
 **Base de cada consola.** Cada consola recuerda su base; la barra sobre el editor muestra la de la consola activa. Una consola nueva hereda la de la consola desde la que se abre (o la del nodo del árbol). Cambiarla (`f4`, clic en la base o «Hacer activa») afecta a la consola activa.
 
@@ -291,6 +294,18 @@ Si una ejecución termina mientras miras otra pestaña (de consola o de datos), 
 | ⊘ | Cancelada, o confirmación declinada |
 | 🛡 | Bloqueada por el guardia (con la regla) |
 
+**Varias sentencias en una línea.** El margen muestra el estado que más atención pide (✗, 🛡, ⚠ de advertencias o 0 filas, ⚠ de confirmación, ejecutando, en cola, cancelada, correcta, en ese orden) y tras el texto salen los tiempos de todas, `601 ms · 666 ms · 598 ms`; las que no tienen tiempo muestran su marca. Los detalles van después, numerados según la posición de la sentencia en la línea: `· 2) Table 'x' doesn't exist`. El tooltip del margen y `alt+i` las listan todas.
+
+**Registro de la ejecución.** La pestaña «Mensajes» se llena en vivo, sentencia por sentencia, con la fecha y hora con milisegundos:
+
+```
+2026-11-30 09:05:07.042  ventas> UPDATE t SET a = 1
+2026-11-30 09:05:07.643  [1/2] aviso: Warning 1265: Data truncated for column 'a' at row 1
+2026-11-30 09:05:07.643  [1/2] completada en 601 ms · 3 filas afectadas
+```
+
+Un fallo dice `ERROR tras N ms` con el mensaje del servidor (o `cancelada tras N ms`), y al final sale el resumen del script. El código de un aviso aparece cuando el servidor lo entrega (MySQL y MariaDB). Una sentencia muy larga se recorta a 4000 caracteres, la sentencia se muestra con las contraseñas enmascaradas (mismas reglas que el historial) y los caracteres de control salen marcados. El mensaje del servidor solo se enmascara cuando repite la parte con la contraseña (`IDENTIFIED BY …`): si cita el valor suelto, se ve, igual que en la marca y su detalle. El registro empieza de cero en cada ejecución, guarda las últimas 20 000 líneas en memoria y no se escribe en disco.
+
 Pasa el ratón por el margen para ver el detalle. La marca dura mientras no edites esa sentencia; cambiar de base, reconectar o desconectar borra las terminadas. Con `TDB_ICONS=ascii` se muestran como `v x ! - #`.
 
 **Navegar entre marcas** (con el foco en el editor, también en modo vim):
@@ -298,13 +313,39 @@ Pasa el ratón por el margen para ver el detalle. La marca dura mientras no edit
 | Tecla | Efecto |
 |---|---|
 | `alt+n` / `alt+p` | Siguiente / anterior sentencia con ✗ o ⚠ (cíclico). |
-| `alt+i` | Detalle de la marca de la línea: estado, mensaje, advertencias, filas, tiempo, conexión y base, con «Copiar» (`c`). |
+| `alt+i` | Detalle de las marcas de la línea (todas sus sentencias): estado, mensaje, advertencias, filas, tiempo, conexión y base, con «Copiar» (`c`); `↑`/`↓` desplazan. |
 
 **Guardia.** Antes de enviar, cada sentencia se clasifica. Si exige confirmación, queda en ⚠ y se abre el modal con las sentencias y los riesgos; si el ambiente pide escribir el nombre, el botón sigue deshabilitado hasta que coincida exacto. Bloqueada: modal con la razón y no se envía nada.
 
 **Barra de actividad** (al inicio de la barra de estado): spinner, conexión y base, sentencia abreviada, tiempo `m:ss` y `esc cancela`. Con varias tareas dice «N en curso». Pasados 3 s cambia a color de advertencia. También hay spinner en la pestaña que ejecuta y «Ejecutando… m:ss» en resultados. Solo corre una ejecución o exportación a la vez en toda la app.
 
 **Base y transacciones.** La barra sobre el editor muestra conexión, ambiente, base (`base ▾`, `f4`) y `read_only` si aplica. La ejecución es autocommit; `begin`, `commit` y `rollback` están en la paleta. La paleta también tiene la política al fallar un script (parar, continuar, rollback).
+
+### Migraciones idempotentes con PREPARE (MySQL y MariaDB)
+
+Este patrón se puede ejecutar y el guardia lo juzga por lo que de verdad puede correr (aquí, `ddl`):
+
+```sql
+SET @c := (SELECT COUNT(*) FROM information_schema.columns
+           WHERE table_schema = DATABASE() AND table_name = 'demo' AND column_name = 'x');
+SET @s := IF(@c = 0, 'ALTER TABLE demo ADD COLUMN x double(24,8) DEFAULT NULL', 'DO 1');
+PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
+```
+
+**Corre el bloque completo**: `f6`, o selecciona al menos desde el `SET @s` hasta el `DEALLOCATE` (con el `SET @c` si aún no lo ejecutaste) y pulsa `f5`. Sin selección, con el cursor sobre `EXECUTE st` o `PREPARE st FROM @s`, solo va esa sentencia y queda bloqueada, porque no se sabe qué ejecutaría.
+
+Se admite:
+
+- `SET @v := 'texto'`, `IF(condición, 'a', 'b')` o `CASE ... ELSE 'z' END` con todas las ramas en comillas simples, **justo antes** de `PREPARE n FROM @v`; o `PREPARE n FROM 'texto'`.
+- `EXECUTE n` (con `USING @a, ...` si hace falta) **justo después** del `PREPARE`.
+- Condiciones solo con variables, números, comparaciones, `IS [NOT] NULL`, `AND`, `OR`, `XOR` y `NOT`.
+- `DEALLOCATE PREPARE n`, `DROP PREPARE n` y `DO` con solo literales y operadores.
+
+El guardia suma **todas las ramas**: si una es `DROP TABLE` y la política bloquea `drop`, se bloquea el script entero aunque la condición nunca la elija. En una política con `read_only = true` sigue bloqueado.
+
+Sigue bloqueado (sale como sin clasificar): algo entre los eslabones; `CONCAT`, variables o columnas como texto; `ELSE` ausente o `NULL`; `SELECT @v := ...`; varias asignaciones en un `SET`; funciones o subconsultas en la condición; comillas dobles o barras invertidas dentro del texto (para una comilla usa `''`); comentarios `/*! */` o `/*+ */`; un `;` al final del texto preparado; gestión de usuarios y roles; dos `EXECUTE` seguidos; `EXECUTE IMMEDIATE`; `SET STATEMENT ... FOR` de MariaDB; y todo `PREPARE`, `EXECUTE` y `DO` de PostgreSQL.
+
+Con «al fallar: continuar», si falla una sentencia de la que depende otra de la cadena (un `SET` o un `PREPARE`), la ejecución se detiene antes de enviar la dependiente: el servidor correría un valor o una sentencia anterior.
 
 ## Avisos y centro de notificaciones
 
@@ -372,7 +413,7 @@ Ejecutar (`f5`, `ctrl+e`, `ctrl+enter`, `f6`), EXPLAIN, historial, pestañas, `a
 
 Los saltos entre paneles (`alt+h/j/k/l`, ver [Atajos](#atajos)) valen en los dos modos.
 
-**Límites.** No hay bloque visual, objetos de texto en Visual (`viw`), pegar en Visual, marcas (`m`, `'`) ni `:set`. El yank no va al portapapeles (selecciona y usa `ctrl+c`; no hay registro `"+`). Cada consola tiene sus registros, que se pierden al alternar de modo o al recargar su texto; una edición externa de más de 50 000 caracteres también reinicia deshacer y registros. El autocompletado solo existe en Insert. La lista completa de teclas está en [vimedit](../services/vimedit/README.md#teclas-soportadas).
+**Límites.** No hay bloque visual, objetos de texto en Visual (`viw`), pegar en Visual, marcas (`m`, `'`) ni `:set`. El yank no va al portapapeles (selecciona y usa `ctrl+c`; no hay registro `"+`). Cada consola tiene sus registros, que se pierden al alternar de modo o al recargar su texto; una edición externa de más de 50 000 caracteres también reinicia deshacer y registros. El autocompletado solo existe en Insert. Tras comentar con `ctrl+/`, `.` no repite nada (tampoco el cambio anterior). La lista completa de teclas está en [vimedit](../services/vimedit/README.md#teclas-soportadas).
 
 ## Historial, EXPLAIN, exportar y comparar esquemas
 
@@ -418,11 +459,11 @@ Al reabrir, topodb recupera lo que dejaste:
 
 Nada se conecta solo. Al ejecutar desde una consola restaurada, topodb conecta y ejecuta lo pedido; una pestaña de datos queda en «Cargar datos» hasta que la abras (clic, `Enter` o `Recargar`). Cada consola vuelve con su base (en PostgreSQL la conexión arranca en la de la consola activa). Lo que apunte a conexiones borradas se omite con un aviso.
 
-Se guarda en `session.toml` tras 2 s sin cambios, al salir y al cerrar la terminal. El texto, las marcas (con sus mensajes del servidor) y los avisos van en claro (0600). De producción (política `read_only`, ambiente o política con «prod», o color rojo) no se guarda el texto, y nunca sus marcas ni los avisos surgidos con una conexión de producción abierta o activa. En `theme.toml`, como claves sueltas antes de la primera tabla:
+Se guarda en `session.toml` tras 2 s sin cambios, al salir y al cerrar la terminal. El texto, las marcas (con sus mensajes del servidor) y los avisos van en claro (0600). De producción (política `read_only`, ambiente o política con «prod», o color rojo) no se guardan el texto ni las marcas salvo `restore_production_text = true`; con esa opción, **los mensajes y advertencias del servidor de esas marcas quedan en claro en `session.toml`** (pueden citar datos). Los avisos surgidos con una conexión de producción abierta o activa y los cambios pendientes de producción no se guardan nunca. Si quitas la opción, lo ya escrito sale del archivo en el siguiente guardado (cuando cambie algo de lo que se guarda); para borrarlo ya, usa «Olvidar estado guardado». En `theme.toml`, como claves sueltas antes de la primera tabla:
 
 ```toml
 restore = false                  # no guarda ni restaura (no toca el archivo existente)
-restore_production_text = true   # guarda también el texto de producción
+restore_production_text = true   # guarda también el texto y las marcas de producción
 ```
 
 Paleta > «Olvidar estado guardado» borra el archivo y deja de guardar hasta reiniciar. Un `session.toml` ilegible se ignora con un aviso.
@@ -536,6 +577,7 @@ Reglas: nombres de tecla de Textual (`cmd` se escribe `super`); una tecla no pue
 | Ejecutar (`execute`) | `ctrl+enter`, `f5`, `ctrl+e`, `super+enter` |
 | Ejecutar todo (`execute_all`) | `f6` |
 | Cancelar ejecución, exportación o envío de cambios (`cancel_run`) | `esc` |
+| Editor: comentar o descomentar líneas (`toggle_comment`) | `ctrl+slash`, `ctrl+underscore`, `ctrl+shift+7` |
 | Nueva pestaña (`new_tab`) | `ctrl+n` |
 | Cerrar pestaña (`close_tab`) | `ctrl+w` |
 | Pestaña anterior (`prev_tab`) | `ctrl+alt+left` |

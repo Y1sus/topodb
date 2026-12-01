@@ -19,10 +19,12 @@ from textual.geometry import Offset
 from textual.message import Message
 from textual.strip import Strip
 from textual.widgets import Button, DataTable, RichLog, Static, TabbedContent, TabPane, TextArea
+from textual.widgets.text_area import Selection
 
+from tdb_tui.comment import apply_edits, toggle_edits
 from tdb_tui.grid_select import SelectableTable
 from tdb_tui.keymap import SELECT_ACTIONS, TABLE_ACTIONS, make_bindings
-from tdb_tui.marks import LOOK, Mark, MarkBoard, MarkState, Target
+from tdb_tui.marks import LOOK, Mark, MarkBoard, MarkState, Target, dominant, tail_pieces
 from tdb_tui.model import NULL_CELL, cell_text, editor_language, sort_key
 from tdb_tui.schema_tree import ConnectionTree, NodeData
 from tdb_tui.theme import insert_theme, patch_sql_highlight, text_area_theme
@@ -30,7 +32,8 @@ from tdb_tui.ui import ActionButton, cell_painter, muted
 from tdb_tui.vim_mode import VimBridge
 from tdb_tui.vim_nav import GridKeys, vim_active
 
-LOG_CHUNK = 50
+LOG_CHUNK = 100  # dos entradas por sentencia
+LOG_LINES = 20_000
 VIM_READ_ONLY = "Los resultados de una consulta son de solo lectura"
 
 
@@ -252,6 +255,44 @@ class SqlEditor(TextArea):
         self.marks.sync(self.text)
         return self.marks
 
+    # ------------------------------------------------------------ comentar
+
+    def toggle_comment(self, engine: Engine | None) -> None:
+        """Comenta o descomenta la línea o las líneas seleccionadas, en un paso de deshacer.
+        Sin selección, el cursor baja una línea."""
+        if self.completer is not None:
+            self.completer.close()
+        if self.vim is not None:
+            self.vim.toggle_comment(engine)
+            return
+        start, end = self.selection
+        low, high = sorted((start, end))
+        last = high[0] - 1 if high[1] == 0 and high[0] > low[0] else high[0]
+        lines = list(self.document.lines)
+        edits = toggle_edits(lines, low[0], last, engine)
+        if edits:
+            new = apply_edits(lines, edits)
+            first, final = edits[0].row, edits[-1].row
+            self.history.checkpoint()
+            self.replace(
+                "\n".join(new[first : final + 1]),
+                (first, 0),
+                (final, len(lines[final])),
+                maintain_selection_offset=False,
+            )
+            self.history.checkpoint()
+        if start == end:
+            row = min(start[0] + 1, self.document.line_count - 1)
+            self.move_cursor((row, min(start[1], len(self.document.get_line(row)))))
+            return
+        by_row = {edit.row: edit for edit in edits}
+
+        def moved(pos: tuple[int, int]) -> tuple[int, int]:
+            edit = by_row.get(pos[0])
+            return pos if edit is None else (pos[0], edit.shift(pos[1], sticky=pos == high))
+
+        self.selection = Selection(moved(start), moved(end))
+
     # ------------------------------------------------------------ marcas en la línea
 
     def render_line(self, y: int) -> Strip:
@@ -275,12 +316,12 @@ class SqlEditor(TextArea):
             rows.update(range(self.target.first, self.target.last + 1))
         if row in rows:
             strip = self._tint(strip, gw)
-        mark = self.marks.first_rows().get(row)
-        if mark is not None:
+        found = self.marks.by_row().get(row)
+        if found:
             if absolute == first_y:
-                strip = self._glyph(strip, gw, mark)
+                strip = self._glyph(strip, gw, dominant(found))
             if absolute == first_y + len(wd.get_offsets(row)):
-                strip = self._tail(strip, gw, mark)
+                strip = self._tail(strip, gw, found)
         return strip
 
     def _tint(self, strip: Strip, gw: int) -> Strip:
@@ -319,26 +360,28 @@ class SqlEditor(TextArea):
         base = super().gutter_width
         return base + MARK_COLUMNS if base else 0
 
+    def _mark_char(self, mark: Mark) -> str:
+        app: Any = self.app
+        if mark.state is MarkState.RUNNING:
+            return app.spin_glyph()
+        return app.icon(LOOK[mark.state][0])
+
     def _glyph(self, strip: Strip, gw: int, mark: Mark) -> Strip:
         """Spinner o marca de estado ANTES del número de línea, con un margen a cada lado."""
         if gw < MARK_COLUMNS + 3:
             return strip
-        app: Any = self.app
-        name = LOOK[mark.state][0]
-        char = app.spin_glyph() if mark.state is MarkState.RUNNING else app.icon(name)
+        char = self._mark_char(mark)
         style = Style(
             color=self._mark_color(mark) or None, bgcolor=self._bg_at(strip, 1), bold=True
         )
         cell = Strip([Segment(set_cell_size(char or " ", 1), style)], 1)
         return Strip.join([strip.crop(0, 1), cell, strip.crop(2)])
 
-    def _tail(self, strip: Strip, gw: int, mark: Mark) -> Strip:
-        """Tiempo atenuado (y detalle) tras el final del texto, sin empujar nada."""
+    def _tail(self, strip: Strip, gw: int, found: list[Mark]) -> Strip:
+        """Tiempos atenuados (y detalles) tras el final del texto, sin empujar nada."""
         app: Any = self.app
-        now = app.now()
-        time_part = mark.time_text(now)
-        detail = mark.detail
-        if not time_part and not detail:
+        parts = tail_pieces(found, app.now(), self._mark_char)
+        if not parts:
             return strip
         x0 = max(cell_len(strip.text.rstrip()), gw) + 3
         room = strip.cell_length - x0
@@ -346,12 +389,10 @@ class SqlEditor(TextArea):
             return strip
         bg = self._bg_at(strip, x0)
         quiet = Style(color=app.tdb_var("tdb-muted").removeprefix("ansi_") or None, bgcolor=bg)
-        loud = Style(color=self._mark_color(mark) or None, bgcolor=bg)
-        pieces = [(time_part, quiet)] if time_part else []
-        if detail:
-            joiner = " · " if time_part else ""
-            hot = mark.state in (MarkState.ERROR, MarkState.BLOCKED, MarkState.WARN)
-            pieces.append((joiner + detail, loud if hot else quiet))
+        pieces = [
+            (t, quiet if m is None else Style(color=self._mark_color(m) or None, bgcolor=bg))
+            for t, m in parts
+        ]
         total = sum(cell_len(t) for t, _ in pieces)
         if total > room:
             budget, cut = room - 1, []
@@ -385,9 +426,8 @@ class SqlEditor(TextArea):
             wd = self.wrapped_document
             absolute = offset.y + self.scroll_offset.y
             if absolute < wd.height:
-                mark = self.marks.first_rows().get(wd.offset_to_location(Offset(0, absolute))[0])
-                if mark is not None:
-                    detail = mark.describe(self.app.now())  # type: ignore[attr-defined]
+                row = wd.offset_to_location(Offset(0, absolute))[0]
+                detail = self.marks.tooltip(row, self.app.now())  # type: ignore[attr-defined]
         tip = None if detail is None else Text(detail)  # un `str` se leería como marcado
         if self.tooltip != tip:
             self.tooltip = tip
@@ -455,7 +495,8 @@ class ResultsPanel(Vertical):
         self.sort_col: int | None = None
         self.sort_desc = False
         self.order: list[int] = []
-        self.message_lines: list[str] = []
+        self.message_lines: list[str] = []  # un informe por sentencia y el resumen
+        self._log: list[str] = []  # lo que pinta «Mensajes», en orden
         self.source: tuple[str, str, str | None] | None = None  # conexión, SQL, base
         self._written = 0
         self.busy = False
@@ -494,7 +535,7 @@ class ResultsPanel(Vertical):
             with TabPane("Resultados", id="res-pane"):
                 yield ResultsTable(id="res-table", cursor_type="cell", zebra_stripes=True)
             with TabPane("Mensajes", id="msg-pane"):
-                yield RichLog(id="msglog", wrap=True, markup=False, max_lines=5000)
+                yield RichLog(id="msglog", wrap=True, markup=False, max_lines=LOG_LINES)
 
     @property
     def table(self) -> ResultsTable:
@@ -633,6 +674,16 @@ class ResultsPanel(Vertical):
 
     def add_messages(self, lines: list[str]) -> None:
         self.message_lines.extend(lines)
+        self._log.extend(lines)
+
+    def add_log(self, entry: str) -> None:
+        """Solo para «Mensajes»: no cuenta como informe."""
+        self._log.append(entry)
+
+    def add_report(self, report: str, entry: str) -> None:
+        """Informe resumido de una sentencia y su texto en «Mensajes»."""
+        self.message_lines.append(report)
+        self._log.append(entry)
 
     def flush_messages(self, limit: int = LOG_CHUNK) -> bool:
         """Escribe hasta `limit` líneas pendientes; True si queda algo por escribir."""
@@ -640,14 +691,15 @@ class ResultsPanel(Vertical):
             log = self.query_one("#msglog", RichLog)
         except NoMatches:
             return False
-        end = min(len(self.message_lines), self._written + limit)
-        for line in self.message_lines[self._written : end]:
-            log.write(line)
+        end = min(len(self._log), self._written + limit)
+        for entry in self._log[self._written : end]:
+            log.write(Text(entry))
         self._written = end
-        return end < len(self.message_lines)
+        return end < len(self._log)
 
     def clear_messages(self) -> None:
         self.message_lines.clear()
+        self._log.clear()
         self._written = 0
         self.query_one("#msglog", RichLog).clear()
 

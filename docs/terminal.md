@@ -11,6 +11,7 @@ topodb se probó en kitty 0.51 dentro de tmux 3.8 (Linux). En Mac aplica lo mism
 | Ejecutar selección o sentencia bajo el cursor | `f5`, `ctrl+e`, `ctrl+enter` | `f5` y `ctrl+e` llegan siempre; `ctrl+enter` depende de la terminal |
 | Ejecutar todo el script | `f6` | |
 | Cancelar | `Esc` | Cancela en el servidor (`KILL QUERY` o `cancel_safe`) |
+| Comentar o descomentar líneas | `ctrl+/`, `ctrl+_`, `ctrl+shift+7` | Foco en el editor; ver [abajo](#comentar-con-ctrl) |
 | Siguiente página de resultados | `f8` | |
 | Paleta de comandos | `ctrl+p` | |
 | Gestor de conexiones | `alt+c` | Si tu terminal no manda `alt`, usa la paleta (`ctrl+p`) |
@@ -67,6 +68,25 @@ map shift+enter send_text all \x1b[27;2;13~
 ```
 
 y recargar kitty (`ctrl+shift+f5`). Comprobación: `topodb --probe-keys` (o `./services/tui/run.sh --probe-keys`) debe mostrar `b'\x1b[27;5;13~'`. topodb ya traduce ese formato (`terminal_keys.py`). En Mac aplica lo mismo; sin verificar. Mientras tanto `f5` y `ctrl+e` ejecutan igual.
+
+## Comentar con ctrl+/
+
+La misma pulsación llega con nombres distintos y los tres valen:
+
+| Lo que manda la terminal | topodb lee | Cuándo |
+|---|---|---|
+| byte `0x1F` | `ctrl+underscore` | Sin protocolo de teclado extendido (lo habitual para `ctrl+/` y `ctrl+_`) |
+| `CSI 47;5u` o `CSI 27;5;47~` | `ctrl+slash` | kitty con su protocolo, o tmux con `extended-keys` |
+| `CSI 55;6u` o `CSI 27;6;55~` | `ctrl+shift+7` | Teclado latino o español, donde `/` es `shift+7` |
+
+Las secuencias están probadas contra el analizador de teclas de topodb; **sin verificar** pulsando las teclas en kitty con tmux ni en Mac. Si no responde, mira con `topodb --probe-keys` qué llega. Si tu teclado manda `ctrl+shift+slash` u otro nombre, añádelo en `keymap.toml`:
+
+```toml
+[keys]
+toggle_comment = ["ctrl+slash", "ctrl+underscore", "ctrl+shift+7", "ctrl+shift+slash"]
+```
+
+El menú de clic derecho («Comentar o descomentar») funciona siempre.
 
 ## Modo vim y teclas alt
 

@@ -61,7 +61,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 # Humo: un caso por área y por motor. Los nombres son fragmentos de prueba (-k).
-SMOKE_K="test_select_exact_result or test_read_only_fails_writes_on_the_server or test_multi_statement_is_rejected or test_cancel_kills_server_query or test_schema_snapshot_exact or test_session_cancel_long_query or test_session_runs_multi_statement_script_over_ssh or test_ssh_tunnel_reaches_db or test_phase5_history_records_every_attempt_once or test_phase5_rotated_stored_password or test_table_meta_info_vs_server or test_table_meta_select_and_count or test_lexical_oracle or test_mongo_lexical_oracle or test_conexion_y_listados or test_mongo_session_paged_find or test_tui_exit_open_connection_execute_and_see_table or test_tui_exit_production_guard or test_tui_phase5_history_by_ui or test_tui_table_open_data_filters_pages_export or test_tui_table_tree_loads_real_schema or test_tui_mongo_connect_tree_f5_f8 or test_tui_exec_feedback_error_mark or test_tls_auth_smoke or test_tui_flows_grid_edit or test_tui_flows_grid_copy or test_tui_flows_console_db or test_tui_flows_restore or test_tui_flows_warnings or test_driver_interval_text or test_tui_flows_literal_cells or test_driver_server_text or test_tui_flows_server_text"
+SMOKE_K="test_select_exact_result or test_read_only_fails_writes_on_the_server or test_multi_statement_is_rejected or test_cancel_kills_server_query or test_schema_snapshot_exact or test_session_cancel_long_query or test_session_runs_multi_statement_script_over_ssh or test_ssh_tunnel_reaches_db or test_phase5_history_records_every_attempt_once or test_phase5_rotated_stored_password or test_table_meta_info_vs_server or test_table_meta_select_and_count or test_lexical_oracle or test_mongo_lexical_oracle or test_conexion_y_listados or test_mongo_session_paged_find or test_tui_exit_open_connection_execute_and_see_table or test_tui_exit_production_guard or test_tui_phase5_history_by_ui or test_tui_table_open_data_filters_pages_export or test_tui_table_tree_loads_real_schema or test_tui_mongo_connect_tree_f5_f8 or test_tui_exec_feedback_error_mark or test_tls_auth_smoke or test_tui_flows_grid_edit or test_tui_flows_grid_copy or test_tui_flows_console_db or test_tui_flows_restore or test_tui_flows_warnings or test_driver_interval_text or test_tui_flows_literal_cells or test_driver_server_text or test_tui_flows_server_text or (test_session_prepared and mysql)"
 changed_k() {
   local files frag=() f
   files="$(cd "$ROOT" && { git diff --name-only HEAD; git diff --name-only --cached; git ls-files --others --exclude-standard; } 2>/dev/null | sort -u)"
@@ -70,7 +70,7 @@ changed_k() {
       services/tunnel/*) frag+=("tunnel") ;;
       services/driver/*) frag+=("driver") ;;
       services/session/*) frag+=("session or phase5 or test_tui_exit") ;;
-      services/guard/*|services/sqlparse/*) frag+=("lexical_oracle or test_driver_safety") ;;
+      services/guard/*|services/sqlparse/*) frag+=("lexical_oracle or test_driver_safety or test_session_prepared") ;;
       services/mongoparse/*) frag+=("mongo_oracle or mongo_lexical") ;;
       services/history/*|services/export/*|services/schemadiff/*|services/completion/*) frag+=("phase5") ;;
       services/tui/*) frag+=("test_tui") ;;

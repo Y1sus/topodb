@@ -117,7 +117,7 @@ def test_explain_de_mysql(sql, kind, expected, engine):
 
 
 OPAQUE = [
-    "CALL p()", "call p()", "CALL db.p(1, 2)", "EXECUTE stmt", "DEALLOCATE PREPARE stmt",
+    "CALL p()", "call p()", "CALL db.p(1, 2)", "EXECUTE stmt",
     "FOO BAR", "1", "@a = 1", "'x'", "BEGIN DELETE FROM t", "SELEC * FROM t",
     ")(", "WITH", "ＤELETE FROM t", "dеlete from t",
 ]  # fmt: skip
@@ -125,10 +125,14 @@ OPAQUE_MY = [
     "PREPARE stmt FROM 'DELETE FROM t'", "DO SLEEP(1)", "LOCK TABLES t WRITE", "UNLOCK TABLES",
     "HANDLER t OPEN", "KILL 5", "RESET MASTER", "START SLAVE", "START REPLICA",
     "SELECT * FROM t PROCEDURE ANALYSE()", "SELECT a, b INTO @x, @y FROM t WHERE id = 1",
+    "SET STATEMENT max_statement_time=1 FOR DROP TABLE t",
 ]  # fmt: skip
 OPAQUE_PG = [
     "DO $$ BEGIN DELETE FROM t; END $$",
     "PREPARE p AS DELETE FROM t",
+    "DEALLOCATE PREPARE stmt",
+    "DO 'DELETE FROM t'",
+    "DROP PREPARE stmt",
     "LOAD 'lib'",
     "SELECT $$ x",
 ]

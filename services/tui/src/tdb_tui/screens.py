@@ -288,6 +288,8 @@ class HelpModal(BaseModal):
         note = (
             "ctrl+enter y cmd+enter dependen de la terminal; f5 y ctrl+e funcionan siempre.\n"
             "Paleta de comandos: ctrl+p. Clic derecho: menú contextual.\n"
+            "Comentar: ctrl+/ alterna -- (// en MongoDB) en la línea o la selección, también\n"
+            "  en vim (u lo deshace). Si tu terminal no lo envía, usa el clic derecho.\n"
             "Menús: flechas, Enter, Esc, derecha/izquierda para submenús y la letra subrayada.\n"
             "Base activa: clic en la barra sobre el editor o f4 (escribe una letra para saltar).\n"
             "Árbol: Enter o doble clic abre una tabla; / o ctrl+f busca (en modo normal "

@@ -36,6 +36,7 @@ from tdb_driver import (
 )
 from tdb_guard import PolicyMismatch, evaluate_script
 from tdb_secrets import Secret, SecretStore
+from tdb_sqlparse import prepared_dependencies
 from tdb_tunnel import make_tunnel
 
 from tdb_session import _filter, _open, _table
@@ -382,6 +383,7 @@ class RealSession:
                 on_lost=self._mark_lost,
                 on_database=self._database_switched,
                 record=self._statement_recorder(plan, confirmed) if self._history.enabled else None,
+                dependencies=prepared_dependencies(plan.statements, self.connection.engine),
             )
             return lambda out: execute(ctx, out)
 

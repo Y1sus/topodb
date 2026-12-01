@@ -13,6 +13,7 @@ from tdb_contracts import Risk, StatementKind
 
 from tdb_sqlparse._lexer import Mode, Prepared, prepare, scan
 from tdb_sqlparse._predicate import always_true
+from tdb_sqlparse._strict import is_inert
 
 logging.getLogger("sqlglot").setLevel(logging.CRITICAL)
 
@@ -119,17 +120,20 @@ def implied_risks(raw: str) -> frozenset[Risk]:
     return frozenset(out)
 
 
-def classify(text: str, pg: bool, custom: bool = False) -> Result:
-    """Clasifica el texto de una sentencia. Nunca lanza: ante dudas devuelve UNCLASSIFIED."""
+def classify(text: str, pg: bool, custom: bool = False, level: int = 0) -> Result:
+    """Clasifica el texto de una sentencia. Nunca lanza: ante dudas devuelve UNCLASSIFIED.
+
+    `level` es la anidación de partida (una sentencia preparada se analiza con 1).
+    """
     try:
         if len(text) > CACHE_MAX_CHARS:
-            return _classify.__wrapped__(text, pg, custom)
-        return _classify(text, pg, custom)
+            return _classify.__wrapped__(text, pg, custom, level)
+        return _classify(text, pg, custom, level)
     except Exception:  # noqa: BLE001
         return Result(K.OTHER, implied_risks(text))
 
 
-_KIND_ORDER = [K.SELECT, K.OTHER, K.INSERT, K.UPDATE, K.DELETE, K.DDL]
+KIND_ORDER = [K.SELECT, K.OTHER, K.INSERT, K.UPDATE, K.DELETE, K.DDL]
 _EXEC_RE = re.compile(r"/\*M?!")
 
 
@@ -148,11 +152,13 @@ def _readings(text: str, pg: bool) -> list[tuple[Prepared, bool]]:
 
 
 @lru_cache(maxsize=4096)
-def _classify(text: str, pg: bool, custom: bool) -> Result:
+def _classify(text: str, pg: bool, custom: bool, level: int) -> Result:
+    if not pg and is_inert(text):
+        return Result(K.OTHER, frozenset())
     results = [
         Result(K.SELECT, frozenset())
         if inert and not prep.clean
-        else _reading(prep, text, pg, custom)
+        else _reading(prep, text, pg, custom, level)
         for prep, inert in _readings(text, pg)
     ]
     if len(results) == 1:
@@ -160,12 +166,12 @@ def _classify(text: str, pg: bool, custom: bool) -> Result:
     risks = frozenset().union(*(r.risks for r in results))
     if any(r.risks != results[0].risks for r in results):
         risks |= UNC
-    kind = max((r.kind for r in results), key=_KIND_ORDER.index)
+    kind = max((r.kind for r in results), key=KIND_ORDER.index)
     tables = tuple(sorted({t for r in results for t in r.tables}))
     return Result(kind, risks, tables)
 
 
-def _reading(prep: Prepared, text: str, pg: bool, custom: bool) -> Result:
+def _reading(prep: Prepared, text: str, pg: bool, custom: bool, level: int) -> Result:
     extra = UNC if prep.uncertain else frozenset()
     clean = prep.clean
     if not clean:
@@ -183,11 +189,11 @@ def _reading(prep: Prepared, text: str, pg: bool, custom: bool) -> Result:
             return Result(K.DDL, DDL_RISKS | extra)
         risks, tables = set(UNC | extra), set()
         for piece in pieces:
-            r = _piece(piece, pg, 0)
+            r = _piece(piece, pg, level)
             risks |= r.risks
             tables |= set(r.tables)
         return Result(K.OTHER, frozenset(risks), tuple(sorted(tables)))
-    res = _piece(pieces[0], pg, 0)
+    res = _piece(pieces[0], pg, level)
     return Result(res.kind, res.risks | extra, res.tables)
 
 
@@ -207,7 +213,7 @@ def _code_words(piece: str, pg: bool, depth: bool = False) -> list[str]:
     return [w.upper() for w in (_WORD_DEPTH if depth else _WORD).findall(piece)]
 
 
-def _first_word(piece: str) -> str:
+def first_word(piece: str) -> str:
     if piece.startswith("("):
         return "("
     m = _FIRST.match(piece)
@@ -217,7 +223,7 @@ def _first_word(piece: str) -> str:
 def _piece(piece: str, pg: bool, level: int) -> Result:
     if level > MAX_NESTING:
         return Result(K.OTHER, implied_risks(piece))
-    first = _first_word(piece)
+    first = first_word(piece)
     if first in {"CREATE", "ALTER", "DROP"} and _code_words(piece, pg)[1:2] in (["USER"], ["ROLE"]):
         return Result(K.DDL, DDL_RISKS | ({R.DROP} if first == "DROP" else frozenset()))
     if first in _AST_FIRST:
@@ -231,7 +237,10 @@ def _piece(piece: str, pg: bool, level: int) -> Result:
     if first == "USE":
         return Result(K.OTHER, frozenset())
     if first == "SET":
-        words = set(_code_words(piece, pg))
+        found = _code_words(piece, pg)
+        if not pg and found[1:2] == ["STATEMENT"]:  # MariaDB: ejecuta lo que siga a FOR
+            return Result(K.OTHER, implied_risks(piece))
+        words = set(found)
         hot = words & {"GLOBAL", "PERSIST", "PERSIST_ONLY", "PASSWORD"}
         return Result(K.OTHER, WRITE if hot else frozenset())
     if first == "BEGIN":
@@ -277,7 +286,7 @@ def _explain(piece: str, pg: bool, level: int) -> Result:
         return Result(K.OTHER, UNC)
     if analyze:
         return _piece(rest, pg, level + 1)
-    body = _first_word(rest)
+    body = first_word(rest)
     if body in _EXPLAIN_BODY or rest.startswith("("):
         tables = _piece(rest, pg, level + 1).tables if body in _AST_FIRST else ()
         return Result(K.SELECT, frozenset(), tables)
@@ -288,7 +297,7 @@ def _explain(piece: str, pg: bool, level: int) -> Result:
 
 def _analyze_stmt(piece: str, pg: bool, level: int) -> Result:
     rest, _, formatted = _strip_options(piece[len("ANALYZE") :])
-    if _first_word(rest) in _ANALYZE_BODY:
+    if first_word(rest) in _ANALYZE_BODY:
         return _piece(rest, pg, level + 1)
     if formatted:
         return Result(K.OTHER, UNC)
@@ -335,7 +344,7 @@ def _tables_only(piece: str, pg: bool) -> tuple[str, ...]:
 
 def _fallback(piece: str, pg: bool) -> Result:
     """Sin AST confiable: riesgos implícitos por palabra clave más UNCLASSIFIED."""
-    first = _first_word(piece)
+    first = first_word(piece)
     words = _code_words(piece[:MAX_PARSE_CHARS], pg)
     risks = set(UNC)
     kind = K.OTHER

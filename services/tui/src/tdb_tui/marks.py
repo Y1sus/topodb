@@ -5,13 +5,15 @@
 Cada sentencia ejecutada lleva una `Mark` con su rango en el texto del editor y la huella de ese
 texto. Al editar, el rango se corrige por la diferencia (prefijo y sufijo comunes) y la marca se
 descarta si la edición toca su texto. `RunMarks` traduce los eventos de una ejecución a estados.
+Varias sentencias pueden empezar en la misma línea: el margen muestra la de mayor atención y tras
+el texto van los tiempos de todas.
 """
 
 from __future__ import annotations
 
 import hashlib
 from bisect import bisect_left
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -54,6 +56,20 @@ LABEL = {
     MarkState.BLOCKED: "bloqueada por el guard",
 }
 DETAIL_MAX = 200
+# de mayor a menor atención: decide el glifo de una línea con varias sentencias
+ATTENTION = (
+    MarkState.ERROR,
+    MarkState.BLOCKED,
+    MarkState.WARN,
+    MarkState.WAITING,
+    MarkState.RUNNING,
+    MarkState.QUEUED,
+    MarkState.CANCELLED,
+    MarkState.OK,
+)
+HOT = frozenset({MarkState.ERROR, MarkState.BLOCKED, MarkState.WARN})
+TIP_MAX = 12
+PREVIEW_MAX = 60
 
 
 def fingerprint(text: str, start: int, end: int) -> str:
@@ -194,6 +210,42 @@ def attention_of(report: Any) -> str | None:
     return None
 
 
+def dominant(marks: Sequence[Mark]) -> Mark:
+    """La marca que representa a un grupo: la de mayor atención y, a igualdad, la primera."""
+    return min(marks, key=lambda m: ATTENTION.index(m.state))
+
+
+def tail_pieces(
+    marks: Sequence[Mark], now: float, glyph: Callable[[Mark], str]
+) -> list[tuple[str, Mark | None]]:
+    """Trozos del texto tras la línea; cada uno con la marca que le da color (None: atenuado).
+
+    Una sentencia: tiempo y detalle. Varias: primero el tiempo de cada una (su glifo si no tiene)
+    y después los detalles numerados, así un error largo no oculta los tiempos.
+    """
+    pieces: list[tuple[str, Mark | None]] = []
+    if len(marks) == 1:
+        mark = marks[0]
+        time_part = mark.time_text(now)
+        if time_part:
+            pieces.append((time_part, None))
+        if mark.detail:
+            joiner = " · " if time_part else ""
+            pieces.append((joiner + mark.detail, mark if mark.state in HOT else None))
+        return pieces
+    times = ["" if m.state is MarkState.WAITING else m.time_text(now) for m in marks]
+    if not any(times) and not any(m.detail for m in marks):
+        return []
+    for mark, time_part in zip(marks, times, strict=True):
+        joiner = " · " if pieces else ""
+        pieces.append((joiner + (time_part or glyph(mark)), mark if mark.state in HOT else None))
+    for number, mark in enumerate(marks, 1):
+        if mark.detail:
+            hot = mark if mark.state in HOT else None
+            pieces.append((f" · {number}) {mark.detail}", hot))
+    return pieces
+
+
 @dataclass
 class MarkBoard:
     """Marcas de un editor, con el texto al que se refieren sus rangos."""
@@ -201,6 +253,10 @@ class MarkBoard:
     text: str = ""
     marks: list[Mark] = field(default_factory=list)
     version: int = 0
+    _rows: dict[int, list[Mark]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    _rows_at: int = field(default=-1, init=False, repr=False, compare=False)
 
     def touch(self) -> None:
         """Recalcula las filas de todas las marcas: una pasada por el texto y búsqueda binaria."""
@@ -296,8 +352,49 @@ class MarkBoard:
         self.marks = keep
         self.touch()
 
+    def by_row(self) -> dict[int, list[Mark]]:
+        """Marcas agrupadas por su línea inicial, en el orden del texto (se calcula una vez por
+        versión: se consulta en cada línea pintada)."""
+        if self._rows_at != self.version:
+            rows: dict[int, list[Mark]] = {}
+            for m in sorted(self.marks, key=lambda m: m.start):
+                rows.setdefault(m.row, []).append(m)
+            self._rows, self._rows_at = rows, self.version
+        return self._rows
+
     def first_rows(self) -> dict[int, Mark]:
-        return {m.row: m for m in self.marks}
+        """La marca que representa cada línea (la de mayor atención)."""
+        return {row: dominant(found) for row, found in self.by_row().items()}
+
+    def preview(self, mark: Mark) -> str:
+        return one_line(self.text[mark.start : mark.end], PREVIEW_MAX)
+
+    def tooltip(self, row: int, now: float) -> str | None:
+        """Detalle de las sentencias que empiezan en `row`, para el margen."""
+        found = self.by_row().get(row)
+        if not found:
+            return None
+        if len(found) == 1:
+            return found[0].describe(now)
+        lines = [
+            f"{number}) {self.preview(m)}\n{m.describe(now)}"
+            for number, m in enumerate(found[:TIP_MAX], 1)
+        ]
+        if len(found) > TIP_MAX:
+            lines.append(f"(+{len(found) - TIP_MAX} más en el detalle de la marca)")
+        return "\n".join(lines)
+
+    def detail_lines(self, found: Sequence[Mark], now: float) -> list[str]:
+        """Detalle para el modal de todas las marcas de una línea."""
+        if len(found) == 1:
+            return found[0].detail_lines(now)
+        lines: list[str] = []
+        for number, m in enumerate(found, 1):
+            if lines:
+                lines.append("")
+            lines.append(f"Sentencia {number} de {len(found)}: {self.preview(m)}")
+            lines.extend(m.detail_lines(now))
+        return lines
 
     def tinted_rows(self) -> set[int]:
         """Filas de las sentencias que están por ejecutarse o ejecutándose."""
@@ -327,9 +424,10 @@ class MarkBoard:
             return next((m for m in found if m.row > row), found[0])
         return next((m for m in reversed(found) if m.row < row), found[-1])
 
-    def at_row(self, row: int) -> Mark | None:
-        """Marca de la sentencia que cubre `row` (en cualquiera de sus líneas)."""
-        return next((m for m in self.marks if m.row <= row <= m.row_end), None)
+    def on_row(self, row: int) -> list[Mark]:
+        """Marcas de las sentencias que cubren `row` (en cualquiera de sus líneas)."""
+        found = (m for m in self.marks if m.row <= row <= m.row_end)
+        return sorted(found, key=lambda m: m.start)
 
 
 @dataclass(frozen=True)

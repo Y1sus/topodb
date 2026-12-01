@@ -77,6 +77,13 @@ def _marker(char: str, ascii_only: bool) -> str:
     return "␡" if code == 127 else f"<U+{code:04X}>"
 
 
+def literal_lines(text: str) -> str:
+    """`text` ajeno para un registro de varias líneas: conserva los saltos, abre los
+    tabuladores y marca el resto de controles."""
+    flat = text.replace("\r\n", "\n").replace("\t", "    ")
+    return UNSAFE_RE.sub(lambda m: "\n" if m[0] == "\n" else _marker(m[0], False), flat)
+
+
 def visible_text(
     text: str,
     quiet: str,

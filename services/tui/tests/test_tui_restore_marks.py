@@ -5,7 +5,16 @@ from __future__ import annotations
 from fake_session import FakeFactory
 from tdb_tui import session_state as S
 from tdb_tui.marks import MarkState
-from tui_helpers import SIZE, make_app, notices, open_conn, run, settle, wait_for
+from tui_helpers import (
+    SIZE,
+    make_app,
+    notices,
+    open_conn,
+    run,
+    settle,
+    wait_for,
+    write_config,
+)
 
 
 def state_text(tmp_path) -> str:
@@ -78,5 +87,52 @@ def test_nada_de_produccion_llega_al_archivo(tmp_path):
         text = state_text(tmp_path)
         assert "[[consoles.marks]]" not in text and "producción 42" not in text
         assert "select 42" not in text
+
+    run(go())
+
+
+def test_con_la_opcion_las_marcas_de_produccion_vuelven_con_sus_mensajes(tmp_path):
+    """Con `restore_production_text` se guardan las marcas; al quitarla no se reponen y salen
+    del archivo en el siguiente guardado. Los avisos de producción no se guardan nunca."""
+    cfg = write_config(tmp_path / "cfg")
+    theme = cfg / "theme.toml"
+    theme.write_text("restore_production_text = true\n", encoding="utf-8")
+
+    def app_for():
+        app = make_app(tmp_path, FakeFactory(session_opts={"fail_on": "42"}), config_path=cfg)
+        app.state_delay, app.state_poll = 0.05, 0.02
+        return app
+
+    async def go():
+        app = app_for()
+        async with app.run_test(size=SIZE) as pilot:
+            await wait_for(lambda: app.state_saved is not None, pilot)
+            ed = await open_conn(app, pilot, "prod", "select 42;")
+            ed.focus()
+            await pilot.press("f5")
+            await wait_for(lambda: app.run_state is None and ed.marks.marks, pilot)
+            await settle(app, pilot)
+            app.notify("secreto de producción 42")
+            await pilot.press("ctrl+q")
+        text = state_text(tmp_path)
+        assert "[[consoles.marks]]" in text and 'message = "boom: error simulado"' in text
+        assert "producción 42" not in text
+
+        again = app_for()
+        async with again.run_test(size=SIZE) as pilot:
+            await settle(again, pilot)
+            (mark,) = again.active_editor().marks.marks
+            assert mark.state is MarkState.ERROR and mark.message.startswith("boom")
+            await pilot.press("ctrl+q")
+
+        theme.write_text("restore_production_text = false\n", encoding="utf-8")
+        off = app_for()
+        async with off.run_test(size=SIZE) as pilot:
+            await wait_for(lambda: off.state_saved is not None, pilot)
+            await settle(off, pilot)
+            assert off.active_editor().marks.marks == []
+            await off.action_new_tab()  # un cambio guardable provoca la escritura
+            await pilot.press("ctrl+q")
+        assert "[[consoles.marks]]" not in state_text(tmp_path)
 
     run(go())

@@ -179,3 +179,15 @@ def test_eval_autocompletado_nunca_bloquea_el_bucle_mas_de_50_ms():
     cases = MOD.run_completion_stall()
     failed = [n for n, ok in cases if not ok]
     assert failed == [], f"bloqueo medido: {MOD.STATS['completion_stall_ms']} ms"
+
+
+def test_eval_comentar_lineas_compartidas_registro_y_sabotajes():
+    first = MOD.run_comment()
+    assert len(first) == MOD.LINE_CASES and first == MOD.run_comment()
+    check(first + MOD.run_shared_lines() + MOD.run_literal_log())
+
+
+def test_eval_progreso_detecta_cada_sabotaje():
+    cases = MOD.run_progress_sabotage()
+    assert len(cases) == 3
+    check(cases)

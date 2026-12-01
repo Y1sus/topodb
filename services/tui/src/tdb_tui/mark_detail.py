@@ -1,5 +1,5 @@
 # Autor: Jesús Montalvo | jmontalvo_m@outlook.com
-# Modal con el detalle de la marca de una sentencia (mensaje, advertencias, filas, tiempo, lugar).
+# Modal con el detalle de las marcas de una línea (mensaje, advertencias, filas, tiempo, lugar).
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -21,7 +21,12 @@ class MarkDetailModal(BaseModal):
     MarkDetailModal > Vertical { width: 70; }
     MarkDetailModal .body { max-height: 20; }
     """
-    BINDINGS = [*BaseModal.BINDINGS, Binding("c", "copy", show=False)]
+    BINDINGS = [
+        *BaseModal.BINDINGS,
+        Binding("c", "copy", show=False),
+        Binding("up", "scroll(-1)", show=False),
+        Binding("down", "scroll(1)", show=False),
+    ]
 
     def __init__(self, title: str, lines: Sequence[str], copy: Callable[[str], None]) -> None:
         super().__init__()
@@ -42,6 +47,9 @@ class MarkDetailModal(BaseModal):
 
     def action_copy(self) -> None:
         self._copy(self.text)
+
+    def action_scroll(self, lines: int) -> None:
+        self.query_one(".body", VerticalScroll).scroll_relative(y=lines, animate=False)
 
     @on(Button.Pressed, "#md-copy")
     def _copy_pressed(self) -> None:

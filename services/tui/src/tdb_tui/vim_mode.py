@@ -12,6 +12,7 @@ from typing import Any
 
 from rich.segment import Segment
 from rich.style import Style
+from tdb_contracts import Engine
 from tdb_vimedit import (
     Beep,
     Event,
@@ -26,6 +27,7 @@ from textual.content import Content
 from textual.strip import Strip
 from textual.widgets.text_area import Selection
 
+from tdb_tui.comment import apply_edits, toggle_edits, type_edits
 from tdb_tui.layout import focus_skipping_bars
 
 Pos = tuple[int, int]
@@ -436,6 +438,34 @@ class VimBridge:
             self._keys(*f"{second[1] + 1}|")
         if swap:
             self._keys("o")
+
+    # ------------------------------------------------------------------ comentar
+
+    def toggle_comment(self, db: Engine | None) -> None:
+        """ctrl+/: un solo `u` lo deshace. Normal baja una línea, Insert baja y sigue en
+        Insert, y Visual vuelve a Normal en la primera línea del tramo."""
+        self.adopt()
+        mode = self.engine.mode
+        (row, col), marked = self.engine.cursor, self.engine.selection
+        first, last = (marked[0][0], marked[1][0]) if marked else (row, row)
+        self._to_normal()
+        lines = self.engine.text.split("\n")
+        edits = toggle_edits(lines, first, last, db)
+        type_edits(self.engine, edits)
+        lines = apply_edits(lines, edits)
+        if self.engine.text != (target := "\n".join(lines)):
+            self._rebuild(target)
+        if marked:
+            row, col = first, len(lines[first]) - len(lines[first].lstrip())
+        else:
+            row = min(row + 1, len(lines) - 1)
+        if mode is Mode.INSERT:
+            self._insert_at(row, col)
+        else:
+            self._goto(row, col)
+            if mode is Mode.REPLACE:
+                self._keys("R")
+        self.apply()
 
     # ------------------------------------------------------------------ cursor en Visual
 

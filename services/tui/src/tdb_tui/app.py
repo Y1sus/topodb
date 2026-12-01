@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -130,6 +131,7 @@ from tdb_tui.notifications_screen import NotificationsScreen
 from tdb_tui.output_filter import CONTROL_FILTER
 from tdb_tui.panel_focus import PanelFocus
 from tdb_tui.restore import SessionRestore
+from tdb_tui.runlog import finished_entry, masked, started_entry
 from tdb_tui.schema_tree import TreeFilter, TreeSearchBar
 from tdb_tui.screens import (
     BlockedModal,
@@ -191,10 +193,11 @@ NO_DIFF_MONGO = "Comparar esquemas no aplica a MongoDB"
 
 
 class SessionEventMsg(Message):
-    def __init__(self, conn_id: str, event: SessionEvent) -> None:
+    def __init__(self, conn_id: str, event: SessionEvent, at: datetime | None = None) -> None:
         super().__init__()
         self.conn_id = conn_id
         self.event = event
+        self.at = at or datetime.now()  # hora de emisión, no de cuando la atiende la interfaz
 
 
 @dataclass
@@ -218,6 +221,8 @@ class RunState:
     marks: RunMarks | None = None
     sql: str = ""
     waiting: bool = False
+    shown_sql: str = ""  # la sentencia en curso sin contraseñas, para el registro
+    secret: bool = False
 
 
 @dataclass
@@ -319,6 +324,7 @@ class TdbApp(
         self.current_conn: str | None = None
         self.on_failure = OnFailure.STOP
         self.run_state: RunState | None = None
+        self.wall_clock: Callable[[], datetime] = datetime.now
         self.last_elapsed: float | None = None
         self.statement_highlight = (
             False  # solo el foco en la línea; la sentencia se resalta si se pide
@@ -779,7 +785,7 @@ class TdbApp(
 
     def _sink(self, conn_id: str) -> Callable[[SessionEvent], None]:
         def sink(event: SessionEvent) -> None:
-            self.post_message(SessionEventMsg(conn_id, event))
+            self.post_message(SessionEventMsg(conn_id, event, self.wall_clock()))
 
         return sink
 
@@ -1298,6 +1304,14 @@ class TdbApp(
     def action_help(self) -> None:
         self.push_screen(HelpModal(self.keymap, self.keymap_error))
 
+    def action_toggle_comment(self) -> None:
+        if isinstance(self.focused, SqlEditor):
+            self.toggle_comment_in(self.focused)
+
+    def toggle_comment_in(self, ed: SqlEditor) -> None:
+        conn = self.connection(ed.conn_id)
+        ed.toggle_comment(conn.engine if conn else None)
+
     # ------------------------------------------------------------ ejecutar
 
     def action_execute(self) -> None:
@@ -1517,11 +1531,12 @@ class TdbApp(
         elif isinstance(ev, StatementStarted):
             run.index, run.total, run.dirty = ev.index + 1, ev.total, True
             run.sql = ev.statement.text
+            self._log_started(run, ev, msg.at)
             self.marks_event(run, ev)
             self.poke()
         elif isinstance(ev, StatementFinished):
             self.marks_event(run, ev)
-            self._on_finished(run, ev)
+            self._on_finished(run, ev, msg.at)
         elif isinstance(ev, RunFinished):
             self.marks_event(run, ev)
             self._on_run_finished(run, ev)
@@ -1587,13 +1602,19 @@ class TdbApp(
             key = "alt+shift+r" if self.editor_mode == "vim" else "ctrl+r"
             self.notify(f"Sin reconectar: usa {key} cuando quieras", severity="warning")
 
-    def _on_finished(self, run: RunState, ev: StatementFinished) -> None:
+    def _log_started(self, run: RunState, ev: StatementStarted, at: datetime) -> None:
+        if run.sink is not None:
+            return
+        run.shown_sql, run.secret = masked(ev.statement.text)
+        self.results.add_log(started_entry(at, self.database_of(run.conn_id), run.shown_sql))
+
+    def _on_finished(self, run: RunState, ev: StatementFinished, at: datetime) -> None:
         run.index, run.total, run.dirty = ev.index + 1, ev.total, True
         rep = ev.report
         if rep.error:
             run.failures += 1
             run.error = str(rep.error)
-        one = " ".join(rep.statement.text.split())[:80]
+        one = " ".join(run.shown_sql.split())[:80]
         rows = rep.rows_affected
         if rows is None and ev.result is not None:
             rows = ev.result.rowcount
@@ -1603,8 +1624,20 @@ class TdbApp(
         if rep.warnings and not rep.error:
             info += f" | ADVERTENCIAS ({len(rep.warnings)}): " + "; ".join(rep.warnings)
         if run.sink is None:
-            self.results.add_messages(
-                [f"[{ev.index + 1}/{ev.total}] {info} | {rep.elapsed:.3f} s | {one}"]
+            tag = f"[{ev.index + 1}/{ev.total}]"
+            self.results.add_report(
+                f"{tag} {info} | {rep.elapsed:.3f} s | {one}",
+                finished_entry(
+                    at,
+                    tag,
+                    rep.elapsed,
+                    error=str(rep.error) if rep.error else None,
+                    warnings=rep.warnings,
+                    rows_affected=rep.rows_affected,
+                    rows=rows,
+                    cancelled=run.cancel_requested,
+                    secret=run.secret,
+                ),
             )
         if ev.result is not None:
             if run.last_cursor is not None:
@@ -1799,6 +1832,13 @@ class TdbApp(
     # ----------------------------------------------------------- cancelar
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "toggle_comment":
+            ed = self.focused
+            return (
+                isinstance(ed, SqlEditor)
+                and len(self.screen_stack) <= 1
+                and (ed.vim is None or ed.vim.mode.value != "COMMAND")
+            )
         if action == "cancel_run":
             busy = (
                 self.run_state is not None
@@ -2649,6 +2689,7 @@ class TdbApp(
             "cut": ed.action_cut,
             "paste": ed.action_paste,
             "select_all": ed.action_select_all,
+            "toggle_comment": lambda: self.toggle_comment_in(ed),
             "execute": self.action_execute,
             "execute_all": self.action_execute_all,
             "explain": self.action_explain,

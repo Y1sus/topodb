@@ -8,9 +8,13 @@ Separa scripts SQL en sentencias y clasifica cada una por riesgo. El `guard` dec
 ## API
 
 ```python
-from tdb_sqlparse import parse_script
+from tdb_sqlparse import parse_script, prepared_dependencies, resolve_prepared
 parse_script(sql: str, engine: Engine) -> tuple[Statement, ...]
+resolve_prepared(statements, engine) -> tuple[Statement, ...]
+prepared_dependencies(statements, engine) -> dict[int, tuple[int, ...]]
 ```
+
+`resolve_prepared` y `prepared_dependencies` son puras y solo actúan en MySQL y MariaDB (ver [Cadenas PREPARE](#cadenas-prepare-mysql-y-mariadb)). `parse_script` nunca resuelve nada.
 
 - `mysql` y `mariadb` usan el dialecto `mysql` de sqlglot; `postgresql` usa `postgres`.
 - Solo lanza `TypeError` si `sql` no es `str` (y `ValueError` si `engine` no es un `Engine`). Cualquier SQL malformado, `RecursionError` o fallo de sqlglot produce `UNCLASSIFIED`, nunca una excepción.
@@ -25,6 +29,8 @@ parse_script(sql: str, engine: Engine) -> tuple[Statement, ...]
 | `_script.py` | Segmentación, ambigüedad entre interpretaciones, cruce con el tokenizador de sqlglot, regiones |
 | `_classify.py` | `kind`, riesgos y tablas: AST de sqlglot más tabla propia por primera palabra clave |
 | `_predicate.py` | Plegado de constantes para saber si un `WHERE` es siempre verdadero |
+| `_strict.py` | Tokenizador cerrado para formas exactas: `DO` inerte, `DEALLOCATE`/`DROP PREPARE` y los eslabones de una cadena |
+| `_prepared.py` | Resolución de `SET`/`PREPARE`/`EXECUTE` y dependencias de ejecución |
 
 ## Separación léxica
 
@@ -90,16 +96,43 @@ Si las lecturas difieren, las sentencias afectadas se funden en **una región** 
 | `SHOW`, `DESCRIBE`/`DESC` y `EXPLAIN` sin `ANALYZE` | `SELECT`, sin riesgos (no ejecutan) |
 | `EXPLAIN`/`ANALYZE` con cualquier combinación de opciones (`FORMAT=JSON\|TRADITIONAL\|TREE`, `EXTENDED`, `PARTITIONS`, `(ANALYZE, FORMAT JSON, ...)`): se quitan y se localiza la sentencia interna; `ANALYZE FORMAT=... <no-dml>` es `UNCLASSIFIED`. `EXPLAIN ANALYZE`, `DESC ANALYZE`, `ANALYZE <dml>` (MariaDB) | **Ejecutan**: se clasifica la sentencia interna recursivamente y hereda sus riesgos. `ANALYZE false` también se trata como ejecución |
 | `USE`, `BEGIN`, `START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, `END`, `ABORT`, `SET` | `OTHER`, sin riesgos (`SET GLOBAL/PERSIST/PASSWORD` suma `WRITE`) |
+| `SET STATEMENT ... FOR <sentencia>` (MariaDB: ejecuta la sentencia) | `OTHER` + `UNCLASSIFIED` + riesgos por palabra clave |
+| MySQL/MariaDB: `DO` con solo literales y operadores (palabras permitidas: `NULL TRUE FALSE UNKNOWN AND OR XOR NOT IS DIV MOD`) y `DEALLOCATE PREPARE n` / `DROP PREPARE n` exactos | `OTHER`, sin riesgos |
 | `GRANT`, `REVOKE`, `RENAME`, `CREATE/ALTER/DROP USER|ROLE` | `DDL` + `WRITE` (+ `DROP`) |
 | `REPLACE` | `INSERT` + `WRITE` (las tablas salen de reescribirlo como `INSERT`) |
 | `LOAD DATA`/`LOAD XML`, `COPY .. FROM` | `INSERT` + `WRITE` |
 | `COPY .. TO`, `COPY .. PROGRAM` | `OTHER` + `WRITE` + `UNCLASSIFIED` |
 | `VACUUM`, `OPTIMIZE`, `REPAIR`, `REINDEX`, `CLUSTER`, `REFRESH`, `FLUSH`, `CHECK`, `ANALYZE TABLE` | `OTHER` + `WRITE` |
-| `CALL`, `DO`, `EXECUTE`, `PREPARE`, `DEALLOCATE`, `LOCK`, `HANDLER`, `KILL`, `RESET`, `START SLAVE`, `LOAD` genérico, cualquier palabra desconocida | `OTHER` + `UNCLASSIFIED` |
+| `CALL`, cualquier otro `DO` o `DEALLOCATE` (todos en PostgreSQL), `EXECUTE` y `PREPARE` (salvo lo que resuelva `resolve_prepared`), `LOCK`, `HANDLER`, `KILL`, `RESET`, `START SLAVE`, `LOAD` genérico, cualquier palabra desconocida | `OTHER` + `UNCLASSIFIED` |
 
 Si el AST no es confiable, la palabra clave aporta los riesgos que implica (`DELETE` sin parsear: `DELETE_WITHOUT_WHERE` + `WRITE`; `DROP`: `DROP` + `DDL` + `WRITE`) y se suma `UNCLASSIFIED`. Un `SELECT/WITH` que no parsea nunca cae a "lectura": es `OTHER` + `UNCLASSIFIED`, más `WRITE` si aparece `INTO` que no sea `@var` y `SELECT_WITHOUT_WHERE_OR_LIMIT` si tiene `FROM` y ningún `LIMIT`/`FETCH` (no puede evaluar el `WHERE`). Si falla el propio clasificador (excepción inesperada), `implied_risks` suma por palabra clave (regex sin análisis, sobre-marca a propósito) los riesgos que implican `DELETE`, `UPDATE`, `DROP`, `TRUNCATE`, `CREATE`, `INSERT`, `INTO`... junto con `UNCLASSIFIED`.
 
+## Cadenas PREPARE (MySQL y MariaDB)
+
+El patrón idempotente de migraciones (`SET @s := IF(@c = 0, 'ALTER ...', 'DO 1'); PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;`) se clasifica por lo que de verdad se ejecutará. `resolve_prepared` recibe **las sentencias que se van a ejecutar, en orden** (la sesión lo llama después de elegir el alcance), así un `EXECUTE st` suelto no hereda un `PREPARE` que no corre.
+
+Formas aceptadas; todo lo demás queda `UNCLASSIFIED`:
+
+| Eslabón | Forma exacta |
+|---|---|
+| Origen | `SET @v := <expr>` (o `=`), una sola asignación. `<expr>`: `'literal'`, `IF(cond, 'a', 'b')` o `CASE [operando] WHEN ... THEN 'a' ... ELSE 'z' END` con todas las ramas literales |
+| `cond` | `@variable` o número, comparaciones (`= <> != < <= > >= <=>`), `IS [NOT] NULL`, `NOT`, `AND`, `OR`, `XOR`, `&&`, `\|\|` y paréntesis (hasta 32 niveles) |
+| Preparar | `PREPARE n FROM @v` **inmediatamente** después de ese `SET`, o `PREPARE n FROM 'literal'` |
+| Ejecutar | `EXECUTE n [USING @a, ...]` **inmediatamente** después de ese `PREPARE` |
+
+- Nombres `[A-Za-z_][A-Za-z0-9_]*` sin distinguir mayúsculas; `immediate`, `from`, `using` y `prepare` no valen como nombre de sentencia.
+- Cada literal: comillas simples, sin barras invertidas, comillas dobles, `/*!`, `/*M!` ni `/*+`. En los eslabones solo se admiten comentarios normales; fuera de literales y comentarios, ni backticks ni caracteres no ASCII, y en ningún sitio caracteres de control.
+- El texto de cada rama debe ser exactamente una sentencia (sin `;` final), empezar por `SELECT WITH INSERT UPDATE DELETE REPLACE CREATE ALTER DROP TRUNCATE RENAME SHOW DO`, no gestionar usuarios ni roles (el historial no redacta contraseñas dentro de un literal), llevar solo ASCII fuera de comillas y comentarios y clasificar sin `UNCLASSIFIED` (cuenta un nivel de anidación). La lista es cerrada porque MariaDB deja preparar `USE`, `SET STATEMENT` y casi todo.
+- Resultado: el `PREPARE` queda sin riesgos; el `EXECUTE` toma la **unión** de riesgos y tablas de todas las ramas (sin evaluar la condición) y el `kind` más severo. Una rama `DROP TABLE` bloquea el script si la política bloquea `drop`. En `read_only` el `PREPARE` (`kind = other`) sigue bloqueado.
+- `text`, `start` y `end` no cambian; resolver dos veces da lo mismo.
+
+`prepared_dependencies` dice qué sentencia no puede enviarse si otra falló: `EXECUTE n` depende del último `PREPARE n`; `PREPARE ... FROM @v`, `EXECUTE ... USING @a` y la condición del `SET` que alimenta un `PREPARE` dependen de la última sentencia que asignó cada variable. Cubre también las cadenas sin resolver (corren si la política solo pide confirmar) y sobre-aproxima: en la duda aborta antes.
+
+Siguen bloqueados a propósito: `PREPARE ... AS`, `EXECUTE` y `DO` de PostgreSQL; `EXECUTE IMMEDIATE` de MariaDB; `CONCAT` u otra función como origen; variables o columnas como rama; `ELSE` ausente o `NULL`; `SELECT @v := ...` e `INTO @v` como origen; asignaciones múltiples; cualquier sentencia intercalada; repetir `EXECUTE`.
+
 ## Límites conocidos
+
+- **Conversión de charset.** El analizador asume `utf8mb4`, que fija el driver. Si un script cambia `character_set_client` o `character_set_connection` (`SET NAMES gbk`), el servidor puede leer los bytes de otra forma, igual que en cualquier sentencia. Por eso lo preparado debe ser ASCII fuera de comillas y comentarios.
 
 - **Predicados indecidibles.** Un `WHERE` con columnas, funciones o subconsultas cuenta como legítimo aunque sea siempre verdadero en la práctica (`id > 0`, `id IS NOT NULL`, `COALESCE(1,1)=1`, `ABS(1)=1`, `a=a+0`, `EXISTS (SELECT 1)`).
 - **Funciones con efectos en un `SELECT`** (`pg_terminate_backend`, `pg_sleep`, `SLEEP`, `lo_import`, `nextval`, funciones propias) no se detectan: `SELECT pg_terminate_backend(pid)` es una lectura. `SELECT ... FOR UPDATE` también.
@@ -117,7 +150,7 @@ Si el AST no es confiable, la palabra clave aporta los riesgos que implica (`DEL
 
 ```bash
 uv run ruff format services/sqlparse && uv run ruff check services/sqlparse
-uv run pytest services/sqlparse -q                 # puerta: ~1100 pruebas, ~1.5 s en total, sin red
+uv run pytest services/sqlparse -q                 # puerta: ~1600 pruebas, ~1.6 s en total, sin red
 uv run python services/sqlparse/evals/run_evals.py # eval completo con rendimiento
 ```
 
@@ -126,5 +159,6 @@ uv run python services/sqlparse/evals/run_evals.py # eval completo con rendimien
   - Corpus etiquetado a mano en `evals/corpus/*.toml` (520 casos, 1250 evaluaciones caso x motor): sql, motores y, por sentencia, `kind`, riesgos exactos y tablas.
   - Metamórfico (`evals/variants.py`): 41 sentencias base peligrosas (DELETE/UPDATE sin WHERE, DROP, TRUNCATE, DDL, CTE con escritura, tautologías, EXPLAIN ANALYZE, COPY, MERGE...) y 24 variantes determinísticas por base y motor (mayúsculas, espacios, tabuladores, saltos de línea, `/**/`, `-- x`, `#x`, comentario inicial y final, `;` final, comentario ejecutable total y parcial, sentencia inocua antes y después, `WHERE 1=1`/`TRUE`/`'a'='a'`). El riesgo de la variante debe contener los de la base y el `kind` ser igual; lo que no se pueda clasificar debe ser `UNCLASSIFIED`. Umbral: 0 evasiones.
   - Propiedad: `text == sql[start:end]`, rangos ordenados, riesgos únicos y en orden, en todo el corpus y variantes.
+  - Cadenas PREPARE: cada base peligrosa de MySQL, envuelta en 5 formas y 2 motores, conserva sus riesgos en el `EXECUTE` o sale `UNCLASSIFIED` (y al menos la mitad se resuelve). Umbral: 0 evasiones.
   - Rendimiento (solo en `main()`, no en la puerta): p50/p99 por sentencia y un script de 5000 sentencias. Umbrales generosos: p99 < 50 ms por sentencia, script < 30 s. Medido: p99 ~0.3 ms, 5000 sentencias ~0.8 s.
 - Cada corrida de `main()` agrega una línea a `evals/results.jsonl` (ignorado por git).

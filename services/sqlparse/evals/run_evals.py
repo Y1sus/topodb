@@ -1,5 +1,5 @@
 # Autor: Jesús Montalvo | jmontalvo_m@outlook.com
-# Eval de sqlparse: corpus etiquetado, metamórfico (0 evasiones), propiedades de rango y rendimiento.
+# Eval de sqlparse: corpus etiquetado, metamórfico (0 evasiones), cadenas PREPARE, rangos y rendimiento.
 # ruff: noqa: S608, E501
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE.parents[2] / "contracts" / "src"))
 import corpus_runner  # noqa: E402
 import variants as V  # noqa: E402
 from tdb_contracts import SCHEMA_VERSION, Engine, Risk, Statement  # noqa: E402
-from tdb_sqlparse import parse_script  # noqa: E402
+from tdb_sqlparse import parse_script, resolve_prepared  # noqa: E402
 
 THRESHOLD = 1.0
 MAX_MS_P99 = 50.0
@@ -98,12 +98,41 @@ def run_metamorphic(group: str) -> list[tuple[str, bool]]:
     return out
 
 
+CHAINS = {
+    "var": "SET @s := '{x}'; PREPARE p FROM @s; EXECUTE p",
+    "literal": "PREPARE p FROM '{x}'; EXECUTE p",
+    "if_then": "SET @s := IF(@c = 0, '{x}', 'DO 1'); PREPARE p FROM @s; EXECUTE p",
+    "if_else": "SET @s = IF(@c > 0, 'SELECT 1', '{x}'); PREPARE p FROM @s; EXECUTE p",
+    "case": "SET @s := CASE WHEN @c THEN 'DO 1' ELSE '{x}' END; PREPARE p FROM @s; EXECUTE p",
+}
+
+
+def run_prepared() -> list[tuple[str, bool]]:
+    """Cada base peligrosa de MySQL, envuelta en una cadena, no pierde riesgos al ejecutarse."""
+    out: list[tuple[str, bool]] = []
+    resolved = 0
+    for base in (b for b in V.BASES if Engine.MYSQL in b.engines):
+        sql = " ".join(base.tokens).replace("{P}", "1=1").replace("{G}", "id = 1--1 OR 1=1")
+        for engine in (Engine.MYSQL, Engine.MARIADB):
+            for name, form in CHAINS.items():
+                script = form.format(x=sql.replace("'", "''"))
+                last = resolve_prepared(parse_script(script, engine), engine)[-1]
+                ok = Risk.UNCLASSIFIED in last.risks
+                if not ok:
+                    resolved += 1
+                    ok = base.required <= set(last.risks)
+                out.append((f"prepared/{base.name}/{name}/{engine.value}: {script!r}", ok))
+    out.append((f"prepared/resueltas={resolved} de {len(out)}", resolved * 2 >= len(out)))
+    return out
+
+
 def sections() -> dict[str, Any]:
     plan: dict[str, Any] = {
         f"corpus/{p.stem}": (run_corpus, p) for p in corpus_runner.corpus_files()
     }
     plan.update({f"meta/{g}": (run_metamorphic, g) for g in V.GROUPS})
     plan["props"] = (lambda _: run_properties(), None)
+    plan["prepared"] = (lambda _: run_prepared(), None)
     return plan
 
 

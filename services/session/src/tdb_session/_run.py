@@ -6,7 +6,7 @@ import logging
 import math
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -87,6 +87,15 @@ class RunContext:
     on_lost: Callable[[str], None]
     on_database: Callable[[str | None], None]
     record: Callable[[int, HistoryOutcome, StatementReport | None], None] | None = None
+    dependencies: Mapping[int, tuple[int, ...]] = field(default_factory=dict)
+
+
+def _dependency_message(failed: int, blocked: int, total: int) -> str:
+    return (
+        f"la sentencia {failed + 1} de {total} falló y la {blocked + 1} depende de ella "
+        "(cadena SET/PREPARE/EXECUTE): se aborta la ejecución sin enviarla, porque correría "
+        "con un valor o una sentencia preparada anterior"
+    )
 
 
 def _error_text(ctx: RunContext, exc: BaseException) -> str:
@@ -138,6 +147,7 @@ def execute(ctx: RunContext, out: Outcome) -> None:
     user_tx = False
     previous: SessionCursor | None = None
     failures = 0
+    failed: set[int] = set()
     recorded = 0
     try:
         if rollback_mode:
@@ -148,6 +158,11 @@ def execute(ctx: RunContext, out: Outcome) -> None:
         for index, statement in enumerate(ctx.statements):
             if run.cancel_requested:
                 out.status = RunStatus.CANCELLED
+                break
+            broken = [j for j in ctx.dependencies.get(index, ()) if j in failed]
+            if broken:
+                out.status = RunStatus.FAILED
+                out.message = _dependency_message(broken[0], index, total)
                 break
             if previous is not None:
                 previous.close()
@@ -205,6 +220,7 @@ def execute(ctx: RunContext, out: Outcome) -> None:
                 break
             if error is not None:
                 failures += 1
+                failed.add(index)
                 out.status = RunStatus.FAILED
                 if ctx.on_failure is not OnFailure.CONTINUE:
                     out.message = f"la sentencia {index + 1} de {total} falló: {error}"

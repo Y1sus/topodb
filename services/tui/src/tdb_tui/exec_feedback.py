@@ -378,12 +378,14 @@ class ExecFeedback:
         ed = self._mark_editor()
         if ed is None:
             return
-        mark = ed.marks.at_row(ed.cursor_location[0])
-        if mark is None:
+        row = ed.cursor_location[0]
+        found = ed.marks.on_row(row)
+        if not found:
             self.notify("La línea no tiene marca de ejecución", severity="warning")  # type: ignore[attr-defined]
             return
-        title = f"Marca de la línea {mark.row + 1}"
-        lines = mark.detail_lines(self.now())
+        one = len(found) == 1
+        title = f"Marca de la línea {found[0].row + 1}" if one else f"Marcas de la línea {row + 1}"
+        lines = ed.marks.detail_lines(found, self.now())
         self.push_screen(MarkDetailModal(title, lines, self.copy_to_clipboard))  # type: ignore[attr-defined]
 
     def _repaint(self, run: Any) -> None:

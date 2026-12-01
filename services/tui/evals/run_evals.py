@@ -9,6 +9,7 @@ import glob
 import json
 import logging
 import random
+import re
 import string
 import sys
 import tempfile
@@ -30,7 +31,15 @@ for _p in (
 
 from fake_session import FakeFactory, FakeSession, Forced  # noqa: E402
 from tdb_config import ConfigError  # noqa: E402
-from tdb_contracts import SCHEMA_VERSION, Action, Column, Connection, Environment, Policy  # noqa: E402
+from tdb_contracts import (  # noqa: E402
+    SCHEMA_VERSION,
+    Action,
+    Column,
+    Connection,
+    Engine,
+    Environment,
+    Policy,
+)
 from tdb_session.api import (  # noqa: E402
     Confirmation,
     OnFailure,
@@ -38,10 +47,13 @@ from tdb_session.api import (  # noqa: E402
     PlanRejected,
     Scope,
 )
+from tdb_tui import comment, marks, runlog  # noqa: E402
 from tdb_tui.export_screen import ExportAllModal  # noqa: E402
 from tdb_tui.flow import Outcome, Request, run_flow  # noqa: E402
 from tdb_tui.keymap import DATA_ACTIONS, EDIT_ACTIONS, KEYMAP, SELECT_ACTIONS  # noqa: E402
+from tdb_tui.model import UNSAFE_RE  # noqa: E402
 from tdb_tui.screens import BlockedModal, ConfirmRunModal, HelpModal, PasswordModal  # noqa: E402
+from tdb_vimedit import Mode, VimEngine  # noqa: E402
 from textual import events  # noqa: E402
 from textual.widgets import Button, Checkbox, Input  # noqa: E402
 from tui_helpers import SIZE, make_app, settle, wait_for, wait_screen  # noqa: E402
@@ -2074,6 +2086,173 @@ def run_feedback_ui_sabotage(name: str) -> list[tuple[str, bool]]:
     return [(f"fb-ui/sabotaje-{name}", broken is False)]
 
 
+# ------------------------------------------ (g) comentar, líneas compartidas y registro
+
+LINE_CASES = 400
+LINE_POOL = (
+    "",
+    "   ",
+    "select 1;",
+    "    from t",
+    "\twhere x = '--';",
+    "x -- cola",
+    "-- a",
+    "--a",
+    "  -- b",
+    "--",
+    "# c",
+    "/* d */",
+    "// e",
+    "//f",
+    "  )",
+)
+ENGINES = (Engine.MYSQL, Engine.MARIADB, Engine.POSTGRESQL, Engine.MONGODB, None)
+
+
+def _is_comment(line: str, engine: Engine | None) -> bool:
+    """Oráculo independiente de `comment.is_commented`: regla léxica de cada motor."""
+    if engine is Engine.MONGODB:
+        return re.match(r"\s*//", line) is not None
+    if engine is Engine.POSTGRESQL:
+        return re.match(r"\s*--", line) is not None
+    return re.match(r"\s*--(?:[\x00-\x20]|$)", line) is not None
+
+
+def _comment_case(rng: random.Random, engine: Engine | None) -> bool:
+    lines = [rng.choice(LINE_POOL) for _ in range(rng.randint(1, 7))]
+    if rng.random() < 0.3:  # tramos ya comentados enteros
+        lines = [rng.choice(["-- a", "  -- b", "--", "// e", "  //f", ""]) for _ in lines]
+    first = rng.randrange(len(lines))
+    last = rng.randrange(first, len(lines))
+    edits = comment.toggle_edits(lines, first, last, engine)
+    out = comment.apply_edits(lines, edits)
+    span = [r for r in range(first, last + 1) if lines[r].strip()]
+    outside = all(out[r] == lines[r] for r in range(len(lines)) if r not in span)
+    marker = "//" if engine is Engine.MONGODB else "--"
+    if span and all(_is_comment(lines[r], engine) for r in span):
+        right = all(
+            out[r] in (lines[r].replace(marker + " ", "", 1), lines[r].replace(marker, "", 1))
+            and len(out[r]) < len(lines[r])
+            for r in span
+        )
+    else:
+        indent = min((len(lines[r]) - len(lines[r].lstrip()) for r in span), default=0)
+        right = all(
+            out[r] == lines[r][:indent] + marker + " " + lines[r][indent:] for r in span
+        ) and all(_is_comment(out[r], engine) for r in span)
+        back = comment.apply_edits(out, comment.toggle_edits(out, first, last, engine))
+        right = right and back == lines
+    original, wanted = "\n".join(lines), "\n".join(out)
+    vim = VimEngine(original, (rng.randrange(len(lines)), 0))
+    comment.type_edits(vim, edits)
+    typed = vim.text == wanted and vim.mode is Mode.NORMAL and not vim.internal_errors
+    if edits:
+        vim.feed(".")
+        typed = typed and vim.text == wanted
+        vim.feed("u")
+        typed = typed and vim.text == original
+    return outside and right and typed
+
+
+def run_comment() -> list[tuple[str, bool]]:
+    out = []
+    for i in range(LINE_CASES):
+        engine = ENGINES[i % len(ENGINES)]
+        rng = random.Random(SEED + 9000 + i)  # noqa: S311
+        out.append((f"comentar/{i}/{engine}", _comment_case(rng, engine)))
+    return out
+
+
+ATTENTION_ORACLE = "error blocked warn waiting running queued cancelled ok".split()
+
+
+def run_shared_lines() -> list[tuple[str, bool]]:
+    """Varias sentencias por línea: ninguna se pierde y manda la de mayor atención."""
+    out = []
+    for i in range(200):
+        rng = random.Random(SEED + 9500 + i)  # noqa: S311
+        count = rng.randint(2, 6)
+        parts = [f"select {n};" for n in range(count)]
+        text = " ".join(parts)
+        board = marks.MarkBoard(text=text)
+        states = [rng.choice(list(marks.MarkState)) for _ in range(count)]
+        start = 0
+        for n, (part, state) in enumerate(zip(parts, states, strict=True)):
+            timed = state in (marks.MarkState.OK, marks.MarkState.ERROR, marks.MarkState.WARN)
+            board.add(
+                text,
+                start,
+                start + len(part),
+                state,
+                elapsed=(n + 1) / 1000 if timed else None,
+                detail=f"d{n}" if state in marks.HOT else "",
+            )
+            start += len(part) + 1
+        found = board.by_row()[0]
+        worst = min((s.value for s in states), key=ATTENTION_ORACLE.index)
+        tail = "".join(t for t, _ in marks.tail_pieces(found, 0.0, lambda _m: "?"))
+        times = [f"{int(m.elapsed * 1000)} ms" for m in found if m.elapsed is not None]
+        details = [f"{n}) {m.detail}" for n, m in enumerate(found, 1) if m.detail]
+        shown = all(part in tail for part in times + details)
+        silent = not times and not details
+        ok = (
+            len(found) == count
+            and board.first_rows()[0].state.value == worst
+            and len(board.on_row(0)) == count
+            and (tail == "" if silent else shown)
+        )
+        out.append((f"linea/{i}", ok))
+    return out
+
+
+def run_literal_log() -> list[tuple[str, bool]]:
+    """El registro nunca lleva controles ni la contraseña de la sentencia."""
+    out = []
+    at = datetime(2026, 1, 2, 3, 4, 5, 6000, tzinfo=UTC)
+    noise = "\x00\x07\x1b\x7f\x9b\u202e\u2028\r\n\t[/]x "
+    for i in range(120):
+        rng = random.Random(SEED + 9800 + i)  # noqa: S311
+        junk = "".join(rng.choice(noise) for _ in range(rng.randint(1, 30)))
+        password = "Zq" + "".join(rng.choice("abc123") for _ in range(8))
+        sql = f"CREATE USER u{i} IDENTIFIED BY '{password}'; -- {junk}"
+        shown, secret = runlog.masked(sql)
+        entry = runlog.started_entry(at, junk, shown) + "\n"
+        entry += runlog.finished_entry(
+            at, "[1/1]", i / 1000, error=f"{junk} {sql}", warnings=(junk,), secret=secret
+        )
+        clean = UNSAFE_RE.search(entry.replace("\n", "")) is None
+        stamped = entry.startswith("2026-01-02 03:04:05.006  ")
+        out.append((f"registro/{i}", clean and stamped and password not in entry))
+    return out
+
+
+def run_progress_sabotage() -> list[tuple[str, bool]]:
+    from unittest import mock
+
+    sabotages = {
+        "guiones-sin-espacio-en-mysql": (
+            mock.patch.object(
+                comment, "is_commented", lambda line, e: line.lstrip().startswith(("--", "//"))
+            ),
+            run_comment,
+        ),
+        "gana-la-ultima-de-la-linea": (
+            mock.patch.object(marks, "dominant", lambda found: found[-1]),
+            run_shared_lines,
+        ),
+        "registro-sin-enmascarar": (
+            mock.patch.object(runlog, "masked", lambda sql: (sql, False)),
+            run_literal_log,
+        ),
+    }
+    out = []
+    for name, (patcher, check) in sabotages.items():
+        with patcher:
+            broken = check()
+        out.append((f"progreso/sabotaje-{name}", not all(ok for _, ok in broken)))
+    return out
+
+
 # ------------------------------------------------------------------ agregado
 
 
@@ -2108,6 +2287,7 @@ def run() -> dict[str, Any]:
     cases += run_structure()
     cases += run_mongo_explain()
     cases += run_mongo_ui()
+    cases += run_comment() + run_shared_lines() + run_literal_log() + run_progress_sabotage()
     cases += run_feedback_pure() + run_feedback_sabotage()
     for name in FB_UI:
         cases += run_feedback_ui(name)

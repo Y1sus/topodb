@@ -122,6 +122,8 @@ Usa las mismas rutas que `open_session` (`_open.establish`: TLS, túnel ssh o pr
 
 `statements(script, scope=Scope.ALL, *, start=0, end=None, cursor=0) -> tuple[Statement, ...]` es la vía **solo de selección** (EXPLAIN, elegir sentencia bajo el cursor): segmenta y clasifica con el mismo código que `plan()` y devuelve lo mismo que `plan().statements`, pero no crea `RunPlan`, no reemplaza el último plan, no consume `plan_id`, **no escribe en el historial** (ni BLOCKED) y no exige estado `READY`; solo falla con `SessionClosed` si la sesión está cerrada. No evalúa el guard y no sirve para ejecutar: `run()` solo acepta planes de `plan()`. Quien va a ejecutar debe seguir usando `plan()`.
 
+**Cadenas PREPARE (MySQL y MariaDB).** Tras elegir el alcance, `plan()` y `statements()` pasan las sentencias elegidas por `tdb_sqlparse.resolve_prepared`: en un `SET`/`PREPARE`/`EXECUTE` cerrado y contiguo, el `EXECUTE` queda con los riesgos de lo que de verdad puede correr (ver `services/sqlparse/README.md`). Solo cuenta lo que está dentro del alcance: con `CURSOR`, o con una selección que no incluya el origen, el `EXECUTE` sigue `unclassified`. El texto enviado no cambia.
+
 Cada plan lleva su `ScriptDecision` del guard y un `plan_id` único y creciente por sesión. Plan vacío = `ALLOW` sin decisiones (y `run()` lo rechaza). La sesión recuerda **solo el último plan emitido**.
 
 `run(plan, confirmation=None, *, on_failure=STOP) -> RunHandle` rechaza con `PlanRejected`, sin que nada llegue al driver, cuando:
@@ -147,6 +149,8 @@ La ejecución corre en un hilo propio, **una sentencia a la vez, enviando exacta
 | `STOP` | para en la primera falla; `FAILED`. |
 | `CONTINUE` | sigue, reporta todas; `FAILED` si alguna falló, `COMPLETED` si ninguna. |
 | `ROLLBACK` | si no hay transacción hace `begin()` antes de la primera; ante falla `rollback()` y para; al terminar bien `commit()`. Cancelar con transacción propia hace `rollback()`. Si el usuario ya estaba en transacción no se toca, salvo `rollback()` ante falla. Cualquier cancelación en este modo da `CANCELLED`. |
+
+**Dependencias de una cadena.** En `run()`, antes de enviar cada sentencia, si falló otra de la que depende (`tdb_sqlparse.prepared_dependencies`: `SET` -> `PREPARE` -> `EXECUTE`, también en cadenas sin resolver) la ejecución se aborta aun con `CONTINUE`: `FAILED`, mensaje «la sentencia N de T falló y la M depende de ella (...)», y las no enviadas quedan `CANCELLED` en el historial. Sin esto el servidor correría un valor o una sentencia preparada anterior. Un fallo del que nada depende (p. ej. del propio `EXECUTE`) no detiene el script.
 
 Límite: el DDL de MySQL/MariaDB confirma implícitamente, así que `ROLLBACK` no deshace `CREATE`/`ALTER`/`DROP` ni lo anterior a ellos. PostgreSQL sí tiene DDL transaccional.
 
@@ -302,7 +306,9 @@ Eval de integración (necesita Docker, no corre en la puerta; `-p tdb_evals_plug
 PYTHONPATH=scripts/evals uv run pytest -p tdb_evals_plugin services/session/evals/integration -m eval
 ```
 
-Cubre los 3 motores por túnel ssh, cancelación de `SLEEP`/`pg_sleep`, caída del bastión con `reconnect()` y 5000 sentencias con 50 ms de latencia (toxiproxy). `scripts/evals/run_evals.sh` aún no incluye esta carpeta; `TDB_EVAL_SCRIPT_STATEMENTS` reduce el script largo.
+`test_session_prepared_eval.py` corre una migración idempotente dos veces por la sesión real en MySQL y MariaDB (la columna se agrega una sola vez; el humo corre solo MySQL).
+
+`test_session_eval.py` cubre los 3 motores por túnel ssh, cancelación de `SLEEP`/`pg_sleep`, caída del bastión con `reconnect()` y 5000 sentencias con 50 ms de latencia (toxiproxy). `scripts/evals/run_evals.sh` aún no incluye esta carpeta; `TDB_EVAL_SCRIPT_STATEMENTS` reduce el script largo.
 
 ## Efecto en la tui
 

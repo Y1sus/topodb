@@ -5,8 +5,9 @@
 Nada se conecta solo: las consolas y tablas restauradas quedan «desconectadas» y la conexión se
 abre al usarlas (`after_connect`). El guardado es por sondeo: cada `STATE_POLL` s se compara la
 captura con la última guardada y se escribe cuando lleva `STATE_DELAY` s sin cambiar (y al salir).
-El texto de las consolas de producción no se guarda salvo `restore_production_text = true`; sus
-marcas de ejecución y los avisos surgidos con producción de por medio no se guardan nunca.
+El texto de las consolas de producción y sus marcas de ejecución (con los mensajes del servidor,
+en claro) no se guardan ni se reponen salvo `restore_production_text = true`; los avisos surgidos
+con producción de por medio y los cambios pendientes de producción no se guardan nunca.
 """
 
 from __future__ import annotations
@@ -146,7 +147,7 @@ class SessionRestore:
                     row,
                     col,
                     self.console_database(ed) if conn else None,  # type: ignore[attr-defined]
-                    () if conn is not None and is_production(env, policy) else saved_marks(ed),
+                    () if secret else saved_marks(ed),
                 )
             )
         panel = self.data_panel  # type: ignore[attr-defined]
@@ -432,7 +433,9 @@ class SessionRestore:
         if ed.text != c.text:
             ed.load_text(c.text)
         ed.mark_saved()
-        restore_marks(ed, c.marks)
+        keep = self.theme_state.restore_production_text  # type: ignore[attr-defined]
+        if keep or conn is None or not is_production(*self._env_of(conn)):  # type: ignore[attr-defined]
+            restore_marks(ed, c.marks)
         doc = ed.document
         row = min(c.row, max(doc.line_count - 1, 0))
         ed.move_cursor((row, min(c.col, len(doc.get_line(row)))))
