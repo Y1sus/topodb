@@ -692,8 +692,8 @@ class ResultsPanel(Vertical):
         except NoMatches:
             return False
         end = min(len(self._log), self._written + limit)
-        for entry in self._log[self._written : end]:
-            log.write(Text(entry))
+        if end > self._written:  # una sola escritura: cada una recalcula tamaño y desplazamiento
+            log.write(Text("\n".join(self._log[self._written : end])))
         self._written = end
         return end < len(self._log)
 

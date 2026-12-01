@@ -866,14 +866,8 @@ def test_tui_exit_responsive_during_long_script_with_latency(engine, ctx, record
             card.num(
                 "run_seconds", round(total, 1), ">=", LONG_STATEMENTS * LATENCY_MS / 1000 * 0.9
             )
-            log = t.app.query_one("#msglog")
-            # RichLog difiere el render mientras su pestaña está oculta (`lines` queda en 0).
-            card.num(
-                "log_lines_written_to_widget",
-                len(log.lines) + len(log._deferred_renders),
-                ">=",
-                LONG_STATEMENTS,
-            )
+            # «Mensajes» se escribe por tandas: se cuentan las entradas ya entregadas al widget.
+            card.num("log_lines_written_to_widget", t.app.results._written, ">=", LONG_STATEMENTS)
             card.merge_audit(t.audit())
             await t.quit()
         return card

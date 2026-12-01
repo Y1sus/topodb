@@ -113,3 +113,46 @@ def test_registro_literal_sin_controles_ni_contrasenas():
     assert len(started_entry(AT, "d", "x" * 100_000)) < 4100
     cut = finished_entry(AT, "[1/1]", 2, error="cortada", cancelled=True)
     assert cut.endswith("cancelada tras 2000 ms: cortada")
+
+
+ENTRIES = ["uno", "", "dos\ntres", "cuatro", ""]
+
+
+def test_una_escritura_por_tanda_pinta_lo_mismo_que_una_por_entrada(tmp_path):
+    async def go():
+        app = app_with(tmp_path)
+        async with app.run_test(size=(160, 45)) as pilot:
+            await open_conn(app, pilot, "loc", "select 1;")
+            app.results.query_one("#res-tabs").active = "msg-pane"
+            log = app.results.query_one("#msglog", RichLog)
+            log.clear()
+            app.results._log, app.results._written = list(ENTRIES), 0
+            while app.results.flush_messages(limit=2):
+                pass
+            await settle(app, pilot)
+            batched = [s.text.rstrip() for s in log.lines]
+            log.clear()
+            from rich.text import Text
+
+            for entry in ENTRIES:
+                log.write(Text(entry))
+            await settle(app, pilot)
+            assert batched == [s.text.rstrip() for s in log.lines]
+
+    run(go())
+
+
+def test_cerrar_con_el_registro_pendiente_no_falla(tmp_path):
+    async def go():
+        app = app_with(tmp_path)
+        async with app.run_test(size=(160, 45)) as pilot:
+            await open_conn(app, pilot, "loc", "select 1;")
+            app.results._log = [f"entrada {i}" for i in range(500)]
+            app.results._written = 0
+            app._flush_loop()
+            app.exit()
+            await pilot.pause()
+        app._tick()
+        app._flush_loop()
+
+    run(go())

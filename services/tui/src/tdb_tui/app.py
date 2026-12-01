@@ -1823,11 +1823,13 @@ class TdbApp(
         if run is not None and run.dirty:
             run.dirty = False
             self.refresh_status()
-        self.results.flush_messages()
+        with suppress(NoMatches):
+            self.results.flush_messages()
 
     def _flush_loop(self) -> None:
-        if self.results.flush_messages():
-            self.set_timer(TICK, self._flush_loop)
+        with suppress(NoMatches):
+            if self.results.flush_messages():
+                self.set_timer(TICK, self._flush_loop)
 
     # ----------------------------------------------------------- cancelar
 
