@@ -419,6 +419,8 @@ Los saltos entre paneles (`alt+h/j/k/l`, ver [Atajos](#atajos)) valen en los dos
 
 **Historial (`f9`).** Cada intento (ejecutado, fallido, cancelado, bloqueado, declinado) queda en SQLite local con contraseñas y literales sensibles redactados. Búsqueda de texto completo, filtros por conexión, ambiente y resultado, y detalle de la sentencia. `Enter` en una fila o «Insertar en el editor» la escribe en el editor sin ejecutarla. También «Copiar sentencia» y «Limpiar historial» (con confirmación).
 
+**Limpiar contraseñas de entradas antiguas.** La redacción se aplica al registrar. Para volver a redactar lo ya guardado, cierra tdb y ejecuta desde el repositorio `uv run python -m tdb_history` (solo cuenta) y luego `uv run python -m tdb_history --apply`. No deja copia de respaldo. Si una contraseña real estuvo guardada, cámbiala en el servidor. Detalle y límites en `services/history/README.md`.
+
 **EXPLAIN (`f7`) y EXPLAIN ANALYZE (`shift+f7`).** Sobre la selección (una sentencia) o la del cursor; solo `SELECT`, `INSERT`, `UPDATE` y `DELETE`. ANALYZE avisa que **ejecuta** la sentencia y pasa por el guardia: un `DELETE` pide confirmación o se bloquea. El resultado va al panel de resultados.
 
 **Exportar.**

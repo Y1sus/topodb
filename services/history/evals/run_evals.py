@@ -28,6 +28,7 @@ from tdb_contracts import (  # noqa: E402
     StatementKind,
 )
 from tdb_history import HistoryStore  # noqa: E402
+from tdb_history.reredact import reredact  # noqa: E402
 
 THRESHOLD = 1.0
 SEED = 20260607
@@ -383,6 +384,47 @@ def _base(text: str) -> dict[str, Any]:
     }
 
 
+def eval_reredact(statements: int = 205) -> list[Check]:
+    """Historial con las claves en claro, como si nunca se hubiera redactado, y su limpieza."""
+    rng = random.Random(SEED + 3)
+    canaries = [f"cnr{rng.getrandbits(64):016x}" for _ in range(statements)]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "h.sqlite"
+        HistoryStore(path, retention_days=0, max_entries=0, clock=_clock).close()
+        conn = sqlite3.connect(path, isolation_level=None)
+        conn.execute("PRAGMA secure_delete = ON")
+        for n, canary in enumerate(canaries):
+            text = SECRET_TEMPLATES[n % len(SECRET_TEMPLATES)].replace("{C}", canary)
+            text = text.replace("{_}", " ")
+            error = f"cerca de '{text}'" if n % 2 else None
+            conn.execute(
+                "INSERT INTO entries (ts, ts_key, connection_id, environment, text, kind, outcome,"
+                ' action, risks, "tables", confirmed, redacted, error)'
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                ("2026-05-20T10:00:00Z", "k", "c", "local", text, "other", "completed", "allow",
+                 "[]", "[]", 0, 0, error),
+            )  # fmt: skip
+        conn.close()
+        report = reredact(path, apply=True)
+        checks = [("limpieza/total", report.total == statements and report.purged)]
+        checks.append(("limpieza/segunda_pasada", reredact(path).changed == 0))
+        blob = b""
+        for suffix in ("", "-wal", "-shm"):
+            p = path.with_name(path.name + suffix)
+            if p.exists():
+                blob += p.read_bytes().lower()
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        dump = repr(conn.execute("SELECT text, error FROM entries").fetchall())
+        match = "SELECT count(*) FROM entries_fts WHERE entries_fts MATCH ?"
+        for n, canary in enumerate(canaries):
+            found = conn.execute(match, (f'"{canary}"',)).fetchone()[0]
+            checks.append((f"limpieza/tabla_{n}", canary not in dump))
+            checks.append((f"limpieza/indice_{n}", found == 0))
+            checks.append((f"limpieza/bytes_{n}", canary.encode() not in blob))
+        conn.close()
+    return checks
+
+
 def eval_lifecycle(scenarios: int = 6, size: int = 400) -> list[Check]:
     checks: list[Check] = []
     for s in range(scenarios):
@@ -482,7 +524,7 @@ def _report(checks: list[Check]) -> dict[str, Any]:
 
 
 def run(entries: int = ENTRIES, combos: int = COMBOS) -> dict[str, Any]:
-    checks = eval_oracle(entries, combos) + eval_canary() + eval_lifecycle()
+    checks = eval_oracle(entries, combos) + eval_canary() + eval_lifecycle() + eval_reredact()
     return _report(checks)
 
 

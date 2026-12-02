@@ -74,6 +74,17 @@ Límites conocidos (no hay forma de saberlo sin esquema):
 - Falsos positivos a propósito: `WHERE column_name = 'password'` seguido de otro literal cercano lo enmascara; `'password reset'` queda en `'***'`.
 - Si el servidor devuelve un `error` con la clave sin repetirla de `text` (por ejemplo una clave que solo aparece en el error), solo se detecta por las reglas de `password=valor` y URL.
 
+## Limpiar el historial ya guardado
+
+Las reglas de redacción solo se aplican al registrar. Para las entradas anteriores:
+
+```bash
+uv run python -m tdb_history            # solo cuenta; abre en solo lectura y no modifica nada
+uv run python -m tdb_history --apply    # redacta con las reglas actuales (cerrar tdb antes)
+```
+
+`--path ARCHIVO` apunta a otro historial. La salida lleva solo conteos, nunca sentencias. No usa `HistoryStore`: no poda, no crea archivos y no aparta los corruptos. `--apply` escribe con `secure_delete`, reconstruye el índice FTS y vacía el WAL; no deja copia, porque contendría las claves. Sale con 0 si terminó, 1 si otro proceso impidió vaciar el WAL (cerrar tdb y repetir) y 2 ante un error. No limpia `session.toml`, los `history.sqlite.corrupt-*` (los lista), respaldos ni instantáneas del disco, y no recupera una clave que solo aparezca en un `error` y ya no esté en su sentencia. Una clave real que estuvo guardada debe cambiarse en el servidor.
+
 ## Retención
 
 `prune()` corre al abrir y cada 500 registros, y se puede llamar a mano. Primero borra entradas con `ts` anterior a `clock() - retention_days` (por tiempo real, no por texto); después, si quedan más de `max_entries`, borra las más antiguas (`ts_key`, `id`). `clear()` borra todo, vacía el índice y trunca el WAL.
@@ -92,13 +103,14 @@ Si al abrir el archivo no es una base SQLite, falla `PRAGMA quick_check` o está
 uv run pytest services/history -q -n 8                     # puerta (sin red, < 2 s por prueba)
 uv run pytest services/history -q -m timing -o addopts="--disable-socket"   # rendimiento reducido
 uv run python services/history/evals/run_evals.py          # eval completo con rendimiento (~8 s)
-uv run python services/history/evals/sabotage.py           # rompe 9 cosas y verifica que se detectan
+uv run python services/history/evals/sabotage.py           # rompe 10 cosas y verifica que se detectan
 ```
 
 Eval (`evals/run_evals.py`, umbral 100 %, resultados en `evals/results.jsonl`, ignorado por git):
 
 - Oráculo en Python puro: 3000 entradas aleatorias, 300 combinaciones de filtros y consultas (incluye hostiles) con la misma lista y el mismo orden, 200 ida y vuelta.
 - Corpus de 410 sentencias con canarios aleatorios (MySQL y PostgreSQL, SQL anidado en literales, error que repite solo la clave, comentarios, mayúsculas, espacios raros, eco en `error`): ninguno aparece en los bytes de `.sqlite`, `-wal`, `-shm` ni en ninguna tabla. Más 100 sentencias benignas que no deben cambiar.
+- Limpieza: 205 sentencias guardadas con la clave en claro, tras `--apply` sin rastro en tabla, índice ni bytes.
 - Ciclo de vida: registrar, podar, reabrir; conteo, contenido, FTS, integridad y permisos.
 - Rendimiento (en `main()`): búsqueda FTS sobre 100 000 filas p95 < 50 ms y registro > 2000 filas/s por reloj. Referencia en esta máquina: p95 6.8 ms y 27 000 filas/s.
 - Rendimiento reducido (`pytest -m timing`, 10 000 filas): mismos umbrales, pero el de registro se mide por CPU del hilo (`record_cpu_rps`). Hay unos 400 `fsync` por cada 10 000 registros, así que el reloj mide el disco: con 12 ms por `fsync` ya baja de 2000 filas/s. `test_modo_wal_y_version` fija los dos ajustes que deciden cuánto se sincroniza (`synchronous=NORMAL` y `wal_autocheckpoint` de 1000 páginas o más). Un checkpoint forzado en el código o las esperas por bloqueo no los ve la puerta: solo el umbral por reloj de `main()`, que se corre a mano.

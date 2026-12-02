@@ -58,6 +58,11 @@ SABOTAGES = {
         "                hides = trig and self.nested(s, a, b)",
         "                hides = False",
     ),
+    "limpieza_sin_reindexar": (
+        "reredact.py",
+        """        conn.execute("INSERT INTO entries_fts(entries_fts) VALUES ('rebuild')")""",
+        "        pass",
+    ),
     "no_redactar_urls": (
         "redact.py",
         "    text = _redact_urls(text, secrets)",

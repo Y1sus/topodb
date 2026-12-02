@@ -30,6 +30,12 @@ def test_eval_corpus_canario():
     assert len([n for n, _ in checks if n.startswith("canario/lectura_")]) >= 300
 
 
+def test_eval_limpieza_del_historial_guardado():
+    checks = MOD.eval_reredact()
+    assert _fails(checks) == []
+    assert len(checks) >= 600
+
+
 def test_eval_ciclo_de_vida():
     assert _fails(MOD.eval_lifecycle()) == []
 
