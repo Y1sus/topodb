@@ -825,7 +825,9 @@ def test_tui_exit_responsive_during_long_script_with_latency(engine, ctx, record
                 await t.quit()
                 return card
             await t.wait_idle()
-            await t.until(lambda: not t.app.results.flush_messages(), 30, "log completo")
+            await t.result_loaded(since)  # cargar las filas vuelve a «Resultados»
+            t.panel.query_one("#res-tabs").active = "msg-pane"
+            await t.until(lambda: not t.panel.log_pending, 30, "log completo")
             stop = True
             await beat
             lines = list(t.panel.message_lines)
@@ -839,7 +841,6 @@ def test_tui_exit_responsive_during_long_script_with_latency(engine, ctx, record
             card.ok(
                 "summary_completed", f"completed: {LONG_STATEMENTS}/{LONG_STATEMENTS}" in lines[-1]
             )
-            await t.result_loaded(since)
             last = LONG_STATEMENTS - 1
             card.ok("last_result_shown", t.panel.rows == [(last, f"fila-{last}")])
             card.num("keypresses", len(latencies), ">=", 10)

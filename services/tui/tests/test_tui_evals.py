@@ -19,10 +19,10 @@ def _shards(total: int, div: int = 8) -> range:
     return range(total) if os.environ.get("TDB_GATE_FULL") else range(max(1, total // div))
 
 
-def check(cases):
+def check(cases, stats=None):
     assert cases
     failed = [n for n, ok in cases if not ok]
-    assert failed == []
+    assert failed == [], stats
 
 
 def test_eval_dimensiona_al_menos_500_escenarios_de_flujo():
@@ -47,6 +47,7 @@ def test_eval_flujo_por_la_ui_con_pilot(shard):
 
 
 @pytest.mark.timing
+@pytest.mark.timeout(60)  # ejecuta la ráfaga y pinta todo el registro, con un reintento
 def test_eval_receptividad_con_rafaga_de_2000_sentencias():
     import gc
 
@@ -55,10 +56,10 @@ def test_eval_receptividad_con_rafaga_de_2000_sentencias():
     gc.freeze()
     try:
         try:
-            check(MOD.run_responsiveness())
+            check(MOD.run_responsiveness(), MOD.STATS)
         except Exception:  # medición con reloj real: un reintento por ruido
             gc.collect()
-            check(MOD.run_responsiveness())
+            check(MOD.run_responsiveness(), MOD.STATS)
     finally:
         gc.unfreeze()
 

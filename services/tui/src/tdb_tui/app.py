@@ -334,6 +334,7 @@ class TdbApp(
         self.last_message_run = False
         self._tab_seq = 0
         self._timer: Timer | None = None
+        self._flush_timer: Timer | None = None
         self._to_close: list[Any] = []
         self._closing_cursors = False
         self._fetching = False
@@ -1827,9 +1828,17 @@ class TdbApp(
             self.results.flush_messages()
 
     def _flush_loop(self) -> None:
+        if self._flush_timer is None:
+            self._flush_step()
+
+    def _flush_step(self) -> None:
+        self._flush_timer = None
         with suppress(NoMatches):
             if self.results.flush_messages():
-                self.set_timer(TICK, self._flush_loop)
+                self._flush_timer = self.set_timer(TICK, self._flush_step)
+
+    def on_message_log_shown(self) -> None:
+        self._flush_loop()
 
     # ----------------------------------------------------------- cancelar
 

@@ -310,9 +310,13 @@ async def _responsiveness() -> list[tuple[str, bool]]:
                 latencies.append(time.perf_counter() - t1)
                 await asyncio.sleep(0.05)
             await settle(app, pilot, timeout=15)
+            total = time.perf_counter() - t0
+            # «Mensajes» se pinta al verse: el latido sigue hasta que termina de escribirse.
+            app.results.query_one("#res-tabs").active = "msg-pane"
+            await wait_for(lambda: not app.results.log_pending, pilot, 20)
+            await settle(app, pilot)
             stop.set()
             await hb
-            total = time.perf_counter() - t0
             stall = max(gaps, default=0.0)
             key_lat = max(latencies, default=0.0)
             STATS.update(
@@ -325,6 +329,8 @@ async def _responsiveness() -> list[tuple[str, bool]]:
             out.append(("burst/teclas_procesadas", ed.text.count("z") == typed and typed >= 1))
             lines = [ln for ln in app.results.message_lines if ln.startswith("[")]
             out.append(("burst/reporte_por_sentencia", len(lines) == BURST_STATEMENTS))
+            painted = len(app.results.query_one("#msglog").lines)
+            out.append(("burst/mensajes_completos", painted >= 2 * BURST_STATEMENTS))
             out.append(("burst/cursores_cerrados", sum(not c.closed for c in s.cursors) <= 1))
             out.append(("burst/tiempo_total", total < 15))
             s.close()

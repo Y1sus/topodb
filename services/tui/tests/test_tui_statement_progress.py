@@ -8,9 +8,11 @@ from datetime import datetime
 
 from fake_session import FakeFactory
 from tdb_session.api import OnFailure
+from tdb_tui import widgets
 from tdb_tui.mark_detail import MarkDetailModal
 from tdb_tui.marks import MarkState
 from tdb_tui.runlog import finished_entry, masked, started_entry
+from tdb_tui.widgets import LOG_CHUNK
 from textual.widgets import RichLog
 from tui_helpers import make_app, open_conn, run, settle, wait_for, wait_screen
 
@@ -124,6 +126,7 @@ def test_una_escritura_por_tanda_pinta_lo_mismo_que_una_por_entrada(tmp_path):
         async with app.run_test(size=(160, 45)) as pilot:
             await open_conn(app, pilot, "loc", "select 1;")
             app.results.query_one("#res-tabs").active = "msg-pane"
+            await settle(app, pilot)
             log = app.results.query_one("#msglog", RichLog)
             log.clear()
             app.results._log, app.results._written = list(ENTRIES), 0
@@ -154,5 +157,65 @@ def test_cerrar_con_el_registro_pendiente_no_falla(tmp_path):
             await pilot.pause()
         app._tick()
         app._flush_loop()
+
+    run(go())
+
+
+def spy_writes(log) -> list[int]:
+    sizes: list[int] = []
+    original = log.write
+
+    def write(content, *args, **kwargs):
+        sizes.append(content.plain.count("\n") + 1)
+        return original(content, *args, **kwargs)
+
+    log.write = write
+    return sizes
+
+
+def test_mensajes_oculto_no_acumula_y_al_abrir_pinta_por_tandas(tmp_path):
+    async def go():
+        app = app_with(tmp_path)
+        async with app.run_test(size=(160, 45)) as pilot:
+            await open_conn(app, pilot, "loc", "select 1;")
+            log = app.results.query_one("#msglog", RichLog)
+            sizes = spy_writes(log)
+            entries = [f"entrada {i}" for i in range(LOG_CHUNK * 4 + 7)]
+            app.results.add_messages(entries)
+            app._flush_loop()
+            await pilot.pause()
+            assert sizes == [] and not log._deferred_renders
+            assert app.results.log_pending and app._flush_timer is None
+            app.results.query_one("#res-tabs").active = "msg-pane"
+            await wait_for(lambda: not app.results.log_pending, pilot, 3)
+            await settle(app, pilot)
+            assert max(sizes) <= LOG_CHUNK and sum(sizes) == len(entries)
+            assert painted_log(app).split("\n") == entries
+            app.results.query_one("#res-tabs").active = "res-pane"
+            await pilot.pause()
+            app.results.add_messages(["tardía"])
+            app._flush_loop()
+            app.results.query_one("#res-tabs").active = "msg-pane"
+            await wait_for(lambda: not app.results.log_pending, pilot, 3)
+            await settle(app, pilot)
+            assert painted_log(app).split("\n") == [*entries, "tardía"]
+
+    run(go())
+
+
+def test_mensajes_no_pinta_lo_que_el_tope_de_lineas_recortaria(tmp_path, monkeypatch):
+    monkeypatch.setattr(widgets, "LOG_LINES", 50)
+
+    async def go():
+        app = app_with(tmp_path)
+        async with app.run_test(size=(160, 45)) as pilot:
+            await open_conn(app, pilot, "loc", "select 1;")
+            sizes = spy_writes(app.results.query_one("#msglog", RichLog))
+            app.results.add_messages([f"entrada {i}" for i in range(500)])
+            app.results.query_one("#res-tabs").active = "msg-pane"
+            await wait_for(lambda: not app.results.log_pending, pilot, 3)
+            await settle(app, pilot)
+            assert sum(sizes) == 50
+            assert painted_log(app).split("\n") == [f"entrada {i}" for i in range(450, 500)]
 
     run(go())

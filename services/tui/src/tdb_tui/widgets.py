@@ -476,6 +476,20 @@ class ResultsTable(SelectableTable):
     BINDINGS = make_bindings(SELECT_ACTIONS)
 
 
+class MessageLog(RichLog):
+    """Registro de «Mensajes»: avisa cuando pasa a verse, para pintar entonces lo pendiente."""
+
+    class Shown(Message):
+        pass
+
+    def on_resize(self, event: events.Resize) -> None:
+        if event.size.width:
+            self.post_message(self.Shown())
+
+    def on_show(self) -> None:
+        self.post_message(self.Shown())
+
+
 class ResultsPanel(Vertical):
     """Resultados paginados (ordenar, copiar, exportar lo cargado) y el log de mensajes."""
 
@@ -535,7 +549,7 @@ class ResultsPanel(Vertical):
             with TabPane("Resultados", id="res-pane"):
                 yield ResultsTable(id="res-table", cursor_type="cell", zebra_stripes=True)
             with TabPane("Mensajes", id="msg-pane"):
-                yield RichLog(id="msglog", wrap=True, markup=False, max_lines=LOG_LINES)
+                yield MessageLog(id="msglog", wrap=True, markup=False, max_lines=LOG_LINES)
 
     @property
     def table(self) -> ResultsTable:
@@ -685,17 +699,25 @@ class ResultsPanel(Vertical):
         self.message_lines.append(report)
         self._log.append(entry)
 
+    @property
+    def log_pending(self) -> bool:
+        return self._written < len(self._log)
+
     def flush_messages(self, limit: int = LOG_CHUNK) -> bool:
-        """Escribe hasta `limit` líneas pendientes; True si queda algo por escribir."""
+        """Escribe hasta `limit` entradas pendientes; True si conviene seguir ahora."""
         try:
             log = self.query_one("#msglog", RichLog)
         except NoMatches:
             return False
+        # Sin tamaño, RichLog guarda cada escritura y luego las pinta todas de golpe.
+        if not log.size.width:
+            return False
+        self._written = max(self._written, len(self._log) - LOG_LINES)  # el resto se recortaría
         end = min(len(self._log), self._written + limit)
         if end > self._written:  # una sola escritura: cada una recalcula tamaño y desplazamiento
             log.write(Text("\n".join(self._log[self._written : end])))
         self._written = end
-        return end < len(self._log)
+        return self.log_pending
 
     def clear_messages(self) -> None:
         self.message_lines.clear()
