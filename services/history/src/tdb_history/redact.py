@@ -40,6 +40,7 @@ _OPS_CMP = frozenset("=<>!:")
 
 Span = tuple[int, int, str]
 Token = tuple[str, int, int, int, int]
+Cache = dict[tuple[str, int], list[str]]
 
 
 def _has_value(content: str) -> bool:
@@ -164,14 +165,34 @@ def _dash_comment(text: str, i: int, hi: int) -> bool:
 
 
 class _Scan:
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, level: int, cache: Cache) -> None:
         self.text = text
+        self.level = level
+        self.cache = cache
         self.spans: list[Span] = []
         self.secrets: list[str] = []
+        self.inner: list[str] = []
 
     def mask(self, s: int, e: int, a: int, b: int) -> None:
         self.spans.append((s, e, MASK))
         self.secrets.append(self.text[a:b])
+
+    def nested(self, s: int, a: int, b: int) -> bool:
+        """Revisa el SQL que viaja dentro de un literal; True si hay que taparlo entero."""
+        if self.level >= MAX_DEPTH:
+            return True
+        raw = self.text[a:b]
+        q = self.text[s]
+        # Con y sin escapes de barra: en PostgreSQL la barra es parte de la clave.
+        variants = (raw,) if q == "$" else (_unescape(raw), raw.replace(q + q, q))
+        found: list[str] = []
+        for inner in dict.fromkeys(variants):
+            key = (inner, self.level + 1)
+            if key not in self.cache:
+                self.cache[key] = _redact(inner, False, self.level + 1, self.cache)[1]
+            found += self.cache[key]
+        self.inner += found
+        return bool(found)
 
     def kv(self, lo: int, hi: int) -> None:
         run_end = -1
@@ -210,12 +231,13 @@ class _Scan:
             trig = False
             if kind == "str":
                 content = _norm(text[a:b])
-                if sticky or remaining >= 0 or _has_value(content):
+                trig = bool(_TRIGGER_RE.search(content))
+                hides = trig and self.nested(s, a, b)
+                if hides or sticky or remaining >= 0 or _has_value(content):
                     self.mask(s, e, a, b)
                     remaining = WINDOW
                     sig.append(tok)
                     continue
-                trig = bool(_TRIGGER_RE.search(content))
             elif kind in ("word", "bq"):
                 trig = bool(_TRIGGER_RE.search(_norm(text[a:b])))
                 if kind == "word":
@@ -277,6 +299,10 @@ def _unescape(s: str) -> str:
 
 
 def redact_text(text: str, *, free_text: bool = False) -> tuple[str, list[str]]:
+    return _redact(text, free_text, 0, {})
+
+
+def _redact(text: str, free_text: bool, level: int, cache: Cache) -> tuple[str, list[str]]:
     if not text:
         return text, []
     probe = _norm(text)
@@ -285,7 +311,7 @@ def redact_text(text: str, *, free_text: bool = False) -> tuple[str, list[str]]:
     secrets: list[str] = []
 
     text = _redact_urls(text, secrets)
-    sc = _Scan(text)
+    sc = _Scan(text, level, cache)
     for pg in (False, True):
         sc.run(0, len(text), pg)
     if free_text:
@@ -295,6 +321,7 @@ def redact_text(text: str, *, free_text: bool = False) -> tuple[str, list[str]]:
         secrets.append(sec)
         if (dec := _unescape(sec)) != sec:
             secrets.append(dec)
+    secrets += dict.fromkeys(sc.inner)
     return out, secrets
 
 

@@ -53,6 +53,11 @@ SABOTAGES = {
             "                if False:",
         ),
     ),
+    "sin_revision_anidada": (
+        "redact.py",
+        "                hides = trig and self.nested(s, a, b)",
+        "                hides = False",
+    ),
     "no_redactar_urls": (
         "redact.py",
         "    text = _redact_urls(text, secrets)",

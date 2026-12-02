@@ -338,6 +338,15 @@ class FakePgConn:
         self.notice_handlers: list[Any] = []
         self.adapters = AdaptersMap(psycopg.adapters)
 
+    @contextmanager
+    def transaction(self) -> Any:
+        self.server.log.append((self.id, "SAVEPOINT", None))
+        before = self.info.transaction_status
+        try:
+            yield
+        finally:
+            self.info.transaction_status = before
+
     def add_notice_handler(self, handler: Any) -> None:
         self.notice_handlers.append(handler)
 

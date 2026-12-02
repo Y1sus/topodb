@@ -174,6 +174,11 @@ from tdb_tui.widgets import (
 
 PAGE_SIZE = 200
 TICK = 0.1
+RUN_LABEL = {
+    RunStatus.COMPLETED: "completada",
+    RunStatus.FAILED: "con errores",
+    RunStatus.CANCELLED: "cancelada",
+}
 GLOBAL_ACTIONS = tuple(
     a for a in KEYMAP if a not in TABLE_ACTIONS + DATA_ACTIONS + EDIT_ACTIONS + SELECT_ACTIONS
 )
@@ -1659,17 +1664,19 @@ class TdbApp(
         self.last_elapsed = elapsed
         self.last_rows = None
         done = len(ev.reports)
-        summary = f"{ev.status.value}: {done}/{run.total or done} sentencias en {elapsed:.3f} s"
+        label = RUN_LABEL[ev.status]
+        summary = f"{done}/{run.total or done} sentencias en {elapsed:.3f} s"
         if ev.message:
             summary += f" ({ev.message})"
-        self.results.add_messages([summary])
+        self.results.add_messages([f"{label}: {summary}"])
         self._flush_loop()
+        notice = f"Ejecución {label}: {summary}"
         if ev.status is RunStatus.COMPLETED:
-            self.notify(f"Ejecución completada: {summary}", routine=True)
+            self.notify(notice, routine=True)
         elif ev.status is RunStatus.CANCELLED:
-            self.notify(f"Ejecución cancelada: {summary}", severity="warning")
+            self.notify(notice, severity="warning")
         else:
-            self.notify(f"Ejecución con errores: {summary}", severity="error", timeout=10)
+            self.notify(notice, severity="error", timeout=10)
         rows = [r.rows_affected for r in ev.reports if r.rows_affected is not None]
         self.last_rows = sum(rows) if rows else None
         cursor = run.last_cursor
@@ -1706,7 +1713,7 @@ class TdbApp(
         if ev.status is not RunStatus.COMPLETED:
             if cursor is not None:
                 self._dispose(cursor)
-            reason = run.error or ev.message or ev.status.value
+            reason = run.error or ev.message or RUN_LABEL[ev.status]
             if ev.status is RunStatus.CANCELLED:
                 self.notify(f"{sink.noun} cancelada", severity="warning")
                 sink.reported = True

@@ -85,7 +85,7 @@ def test_registro_en_vivo_con_fecha_base_sentencia_y_resultado(tmp_path):
             gate.set()
             await settle(app, pilot)
             await wait_for(lambda: app.run_state is None, pilot)
-            await wait_for(lambda: "completed: 2/2" in painted_log(app), pilot)
+            await wait_for(lambda: "completada: 2/2" in painted_log(app), pilot)
             assert "[2/2] completada en 1 ms" in painted_log(app)
             reports = app.results.message_lines
             assert len(reports) == 3 and reports[0].startswith("[1/2] OK")

@@ -27,8 +27,8 @@ MSG_KEY_HIDDEN = "La clave no está en las columnas mostradas: solo lectura"
 _BOOL_TRUE = frozenset({"true", "t", "1", "si", "sí", "yes", "y", "verdadero"})
 _BOOL_FALSE = frozenset({"false", "f", "0", "no", "n", "falso"})
 _INT = re.compile(r"^(tiny|small|medium|big)?int(eger)?\b|^(small|big)?serial\b|^int[248]\b", re.I)
-_FLOAT = re.compile(r"^(float|double|real)", re.I)
-_DECIMAL = re.compile(r"^(numeric|decimal|number|money)", re.I)
+_FLOAT = re.compile(r"^(float[48]?|double|real)\b", re.I)
+_DECIMAL = re.compile(r"^(numeric|decimal|number|money)\b", re.I)
 _BOOL = re.compile(r"^bool(ean)?\b", re.I)
 # `ServerText` (json y arreglos de PostgreSQL) es un `str`, pero se trata como un anidado
 READ_ONLY_VALUES = (dict, list, tuple, bytes, bytearray, memoryview, ServerText)
@@ -113,6 +113,8 @@ def kind_of(type_name: str, original: Any = None, *, mongo: bool = False) -> str
     if mongo:
         return mongo_kind(type_name, original)
     name = type_name.strip()
+    if name.endswith("]"):  # arreglo: el texto lo valida el servidor
+        return "text"
     if _BOOL.match(name):
         return "bool"
     if _INT.match(name):

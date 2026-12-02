@@ -7,6 +7,7 @@ import math
 import re
 import uuid
 from collections.abc import Sequence
+from contextlib import nullcontext
 from typing import Any
 
 import psycopg
@@ -82,6 +83,11 @@ def _columns(cur: Any) -> tuple[Column, ...]:
         shown = getattr(c, "type_display", None) or str(getattr(c, "type_code", ""))
         out.append(Column(str(c.name), str(shown)))
     return tuple(out)
+
+
+def _unnamed(column: Column) -> bool:
+    """psycopg deja el oid como nombre de los tipos que no conoce (enums, compuestos)."""
+    return column.type_name.isdigit()
 
 
 class _PgRaw:
@@ -248,8 +254,13 @@ class PgDriver(Driver):
         "WHERE n.nspname = %s::text AND c.relname = %s AND c.relkind IN ('v', 'm')"
     )
 
+    SQL_TYPE_NAMES = (
+        "SELECT oid::int8, format_type(oid, NULL) FROM pg_type WHERE oid::int8 = ANY(%s::int8[])"
+    )
+
     _implicit = False
     _notices: list[str]
+    _type_names: dict[str, str]
 
     def _on_notice(self, diag: Any) -> None:
         severity = str(getattr(diag, "severity_nonlocalized", None) or diag.severity or "")
@@ -259,6 +270,7 @@ class PgDriver(Driver):
 
     def _after_connect(self, raw: Any) -> None:
         self._notices = []
+        self._type_names = {}
         try:
             add = getattr(raw, "add_notice_handler", None)
             if add is not None:
@@ -358,8 +370,34 @@ class PgDriver(Driver):
         self._notices.clear()
         raw = self._open_raw_inner(stmt, params, fetch_size)
         raw.warnings = tuple(self._notices)
+        raw.columns = self._named_columns(raw.columns)
         self._notices.clear()
         return raw
+
+    def _named_columns(self, columns: tuple[Column, ...]) -> tuple[Column, ...]:
+        """Pone nombre a los tipos de usuario; se consulta una vez por oid y conexión."""
+        missing = {c.type_name for c in columns if _unnamed(c)} - self._type_names.keys()
+        if missing:
+            self._load_type_names(sorted(int(oid) for oid in missing))
+        return tuple(
+            Column(c.name, self._type_names.get(c.type_name, c.type_name)) if _unnamed(c) else c
+            for c in columns
+        )
+
+    def _load_type_names(self, oids: list[int]) -> None:
+        status = self._status()
+        if status == INERROR:
+            return
+        try:
+            # Con transacción abierta va en un savepoint: un fallo aquí no debe abortarla.
+            guard = nullcontext() if status == IDLE else self._raw.transaction()
+            with guard:
+                cur = self._raw.execute(self.SQL_TYPE_NAMES, (oids,), prepare=False)
+                found = cur.fetchall()
+        except psycopg.Error:
+            log.debug("no se pudieron leer los nombres de tipo", exc_info=True)
+            return
+        self._type_names.update({str(oid): str(name) for oid, name in found})
 
     def _open_raw_inner(
         self, stmt: Statement, params: Sequence[Any] | None, fetch_size: int

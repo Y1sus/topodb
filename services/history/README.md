@@ -58,13 +58,16 @@ Cómo funciona (`src/tdb_history/redact.py`):
 2. Un lexer SQL propio separa cadenas (`'..'`, `".."`, `` `..` ``, `$$..$$`, `$tag$..$tag$`, `E'..'`), comentarios (`--`, `#`, `/* */`, y `/*! */` `/*M! */` como código) y palabras.
 3. Se arma una ventana de 40 caracteres (sin contar espacios ni comentarios) tras cualquier palabra que contenga `password`, `passwd`, `passphrase`, `pwd`, `secret`, `token`, `api_key`, `apikey`, `credential`, `private_key`, `access_key`, `bearer`, `crypt` o `identified`. Todo literal que empiece dentro de la ventana se enmascara y reabre la ventana. Tras un `IDENTIFIED`, las palabras `BY`, `AS` y `USING` también la reabren, así que un plugin de nombre largo no la agota (cubre `IDENTIFIED BY`, `IDENTIFIED WITH x BY|AS`, `PASSWORD '..'`, `SET PASSWORD`, `WITH [ENCRYPTED] PASSWORD`, `CREATE SERVER/USER MAPPING ... password`, `MASTER_PASSWORD=`, `crypt()`, `AES_ENCRYPT`, etc.).
 4. Un literal que contiene una palabra sensible seguida de un valor (`'host=h password=x'`, `'{"password":"x"}'`) se enmascara completo.
-5. `'literal' = password` enmascara el literal. En `INSERT/REPLACE` con una columna sensible se enmascaran todos los literales siguientes hasta `;`.
-6. El lexer se ejecuta en dos modos (MySQL con escapes `\`, y PostgreSQL sin ellos salvo `E'..'`) y se enmascara la unión. Cadenas o `$$` sin cerrar se enmascaran hasta el final.
-7. En `error` y en comentarios también se enmascara el valor sin comillas de `password=x`, `pwd: x`. Además, los secretos hallados en `text` se borran del `error` (los servidores suelen repetir la sentencia; máximo 512 secretos distintos de 4 o más caracteres).
+5. SQL dentro de un literal (`SET @s = '...'`, `PREPARE st FROM '...'`): si el contenido tiene una palabra sensible, se desescapa (con y sin escapes `\`; `$$..$$` va tal cual) y se redacta como una sentencia. Si ahí aparece una clave, se enmascara el literal entero y la clave se borra también del `error`. Se analizan 2 niveles de anidado; un literal con palabra sensible más adentro se enmascara sin analizar. La palabra sensible sola (`'identified'`) no tapa nada.
+6. `'literal' = password` enmascara el literal. En `INSERT/REPLACE` con una columna sensible se enmascaran todos los literales siguientes hasta `;`.
+7. El lexer se ejecuta en dos modos (MySQL con escapes `\`, y PostgreSQL sin ellos salvo `E'..'`) y se enmascara la unión. Cadenas o `$$` sin cerrar se enmascaran hasta el final.
+8. En `error` y en comentarios también se enmascara el valor sin comillas de `password=x`, `pwd: x`. Además, los secretos hallados en `text` se borran del `error` (los servidores suelen repetir la sentencia; máximo 512 secretos distintos de 4 o más caracteres).
 
 Límites conocidos (no hay forma de saberlo sin esquema):
 
-- Un literal que no sigue a una palabra sensible, como la clave de `SET @p = 'x'` o una columna llamada `pw`, no se detecta.
+- Un literal que no sigue a una palabra sensible, como una columna llamada `pw`, no se detecta.
+- Una clave que llega por una variable aparte (`SET @p = 'x'` y luego `CONCAT('ALTER USER u IDENTIFIED BY ', QUOTE(@p))`) no se puede detectar por texto: `'x'` se guarda visible. Tampoco una sentencia armada por trozos o codificada (`CHAR()`, hex, base64).
+- Con 3 o más niveles de anidado se tapa el literal, pero si el servidor repite en el `error` solo la clave, no se borra (salvo por las reglas de `password=valor` y URL).
 - Una clave después de más de 40 caracteres de la palabra sensible, salvo en `INSERT`, no se detecta.
 - Valores sin comillas tras una palabra sensible en SQL (no son sintaxis válida de contraseña) no se tocan fuera de comentarios y errores.
 - Palabras sensibles disfrazadas con caracteres de ancho cero. El ancho completo sí se normaliza.
@@ -89,13 +92,13 @@ Si al abrir el archivo no es una base SQLite, falla `PRAGMA quick_check` o está
 uv run pytest services/history -q -n 8                     # puerta (sin red, < 2 s por prueba)
 uv run pytest services/history -q -m timing -o addopts="--disable-socket"   # rendimiento reducido
 uv run python services/history/evals/run_evals.py          # eval completo con rendimiento (~8 s)
-uv run python services/history/evals/sabotage.py           # rompe 8 cosas y verifica que se detectan
+uv run python services/history/evals/sabotage.py           # rompe 9 cosas y verifica que se detectan
 ```
 
 Eval (`evals/run_evals.py`, umbral 100 %, resultados en `evals/results.jsonl`, ignorado por git):
 
 - Oráculo en Python puro: 3000 entradas aleatorias, 300 combinaciones de filtros y consultas (incluye hostiles) con la misma lista y el mismo orden, 200 ida y vuelta.
-- Corpus de 340 sentencias con canarios aleatorios (MySQL y PostgreSQL, comentarios, mayúsculas, espacios raros, eco en `error`): ninguno aparece en los bytes de `.sqlite`, `-wal`, `-shm` ni en ninguna tabla. Más 100 sentencias benignas que no deben cambiar.
+- Corpus de 410 sentencias con canarios aleatorios (MySQL y PostgreSQL, SQL anidado en literales, error que repite solo la clave, comentarios, mayúsculas, espacios raros, eco en `error`): ninguno aparece en los bytes de `.sqlite`, `-wal`, `-shm` ni en ninguna tabla. Más 100 sentencias benignas que no deben cambiar.
 - Ciclo de vida: registrar, podar, reabrir; conteo, contenido, FTS, integridad y permisos.
 - Rendimiento (en `main()`): búsqueda FTS sobre 100 000 filas p95 < 50 ms y registro > 2000 filas/s por reloj. Referencia en esta máquina: p95 6.8 ms y 27 000 filas/s.
 - Rendimiento reducido (`pytest -m timing`, 10 000 filas): mismos umbrales, pero el de registro se mide por CPU del hilo (`record_cpu_rps`). Hay unos 400 `fsync` por cada 10 000 registros, así que el reloj mide el disco: con 12 ms por `fsync` ya baja de 2000 filas/s. `test_modo_wal_y_version` fija los dos ajustes que deciden cuánto se sincroniza (`synchronous=NORMAL` y `wal_autocheckpoint` de 1000 páginas o más). Un checkpoint forzado en el código o las esperas por bloqueo no los ve la puerta: solo el umbral por reloj de `main()`, que se corre a mano.

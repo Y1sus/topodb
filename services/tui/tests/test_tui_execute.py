@@ -270,7 +270,7 @@ def test_cancelar_con_esc_durante_ejecucion(tmp_path):
             assert any("Cancelación enviada" in m for m in notices(app))
             assert any("cancelada" in m.lower() for m in notices(app, "warning"))
             assert app.run_state is None
-            assert any("cancelled" in ln for ln in app.results.message_lines)
+            assert any(ln.startswith("cancelada:") for ln in app.results.message_lines)
 
     run(go())
 
@@ -285,7 +285,7 @@ def test_progreso_y_mensajes_por_sentencia_con_error(tmp_path):
             lines = app.results.message_lines
             assert lines[0].startswith("[1/3] OK")
             assert lines[1].startswith("[2/3] ERROR: boom")
-            assert any(ln.startswith("failed:") for ln in lines)
+            assert any(ln.startswith("con errores:") for ln in lines)
             assert app.last_elapsed is not None
             assert any("errores" in m for m in notices(app, "error"))
 

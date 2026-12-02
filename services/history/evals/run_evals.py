@@ -281,6 +281,13 @@ SECRET_TEMPLATES = [
     "-- password: {C}\nSELECT 1",
     "SELECT 1 /* token = '{C}' */",
     "SELECT 1; ALTER USER x IDENTIFIED BY '{C}'; SELECT 2",
+    # SQL dentro de un literal, sin palabras que lo tapen por sí solas.
+    "SET{_}@s{_}={_}'CREATE USER u IDENTIFIED BY ''{C}'''",
+    "PREPARE st FROM 'ALTER USER u IDENTIFIED BY \\'{C}\\''",
+    "EXECUTE E'ALTER ROLE u IDENTIFIED BY \\'{C}\\''",
+    "PREPARE st FROM \"ALTER USER u IDENTIFIED BY '{C}'\"",
+    "SET @s = 'PREPARE t FROM ''ALTER USER u IDENTIFIED BY ''''{C}'''''''",
+    "SELECT 'SELECT crypt(''{C}'', ''x'')'",
 ]
 WS = [" ", "\n", "  ", " /* c */ ", "\t", " -- c\n "]
 
@@ -304,7 +311,7 @@ BENIGN = [
 ]
 
 
-def eval_canary(statements: int = 340, benign: int = 100) -> list[Check]:
+def eval_canary(statements: int = 410, benign: int = 100) -> list[Check]:
     rng = random.Random(SEED + 1)
     checks: list[Check] = []
     canaries: list[str] = []
@@ -323,6 +330,8 @@ def eval_canary(statements: int = 340, benign: int = 100) -> list[Check]:
                     error = f"syntax error near '{text}' at line 1"
                 elif mode == 2:
                     error = f"fallo: {text[:60]}"
+                if "ALTER USER U " in text.upper() and n % 2:
+                    error = f"rechazado cerca de {canary} en la linea 1"
                 e = HistoryEntry(
                     ts="2026-05-20T10:00:00Z",
                     connection_id="local-mysql",

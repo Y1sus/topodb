@@ -136,6 +136,15 @@ def test_driver_server_text_keeps_server_output(engine, driver_factory, record):
         )
         key = d.table_info("t", SCHEMA).primary_key
 
+        # Los tipos de usuario salen con su nombre, no con su oid, también en transacción.
+        enum = f"{SCHEMA}.color"
+        enum_sql = f"SELECT 'a'::{enum} AS e, ea FROM {TABLE} WHERE id = 1"
+        d.begin()
+        in_tx = [c.type_name for c in _run(d, enum_sql)[0]]
+        tx_alive = int(d.in_transaction and _run(d, "SELECT 1")[1] == [(1,)])
+        d.rollback()
+        enum_names = int(in_tx == [enum, f"{enum}[]"] and types["ea"] == f"{enum}[]")
+
         d.execute(Statement("SET client_encoding = 'SQL_ASCII'"))
         raw = _run(d, "SELECT ARRAY[chr(225)], to_jsonb(chr(225))")[1][0]
         sql_ascii_ok = int(_nested(raw) == [["0xc3a1"], "á"] and str(raw[0]) == "{á}")
@@ -157,6 +166,8 @@ def test_driver_server_text_keeps_server_output(engine, driver_factory, record):
                 "roundtrips": same_as_first,
                 "metadata_ok": int(key == ("id",)),
                 "sql_ascii_ok": sql_ascii_ok,
+                "enum_names": enum_names,
+                "transaction_alive": tx_alive,
                 "new_database_cells": _exact(switched),
                 "reconnected_cells": _exact(reopened),
             },
@@ -169,6 +180,8 @@ def test_driver_server_text_keeps_server_output(engine, driver_factory, record):
                 "roundtrips": ("==", 2),
                 "metadata_ok": ("==", 1),
                 "sql_ascii_ok": ("==", 1),
+                "enum_names": ("==", 1),
+                "transaction_alive": ("==", 1),
                 "new_database_cells": ("==", cells),
                 "reconnected_cells": ("==", cells),
             },

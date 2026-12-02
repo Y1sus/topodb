@@ -111,7 +111,7 @@ psycopg los entregaba como dict y lista: la cuadrícula mostraba `{'a': 1}`, un 
 - Convertir la celda con `str()` (o cortarla) pierde la clase: el filtro por selección la trataría como texto.
 - Pruebas: `tests/test_driver_server_text.py`. Eval real: `evals/integration/test_driver_server_text_eval.py` (texto igual a `col::text`, `nested()` igual a psycopg, filtro por `jsonb` con decimal largo, edición e `INSERT` de ida y vuelta, `SQL_ASCII`, `use_database` y reconexión).
 
-`Column.type_name`: en resultados es el nombre del tipo del protocolo (MySQL: `LONG`, `VAR_STRING`, `NEWDECIMAL`; PostgreSQL: `int4`, `varchar(20)`). En `describe()` es el tipo SQL completo (`varchar(20)`, `numeric(10,2)`).
+`Column.type_name`: en resultados es el nombre del tipo del protocolo (MySQL: `LONG`, `VAR_STRING`, `NEWDECIMAL`; PostgreSQL: `int4`, `varchar(20)`). Los tipos que psycopg no conoce (enums, compuestos y sus arreglos) llegan como oid: el driver pide el nombre con `format_type` solo para esos, una vez por oid y conexión, dentro de un savepoint si hay transacción; si la consulta falla queda el número. En `describe()` es el tipo SQL completo (`varchar(20)`, `numeric(10,2)`).
 
 ### Metadatos
 - MySQL: `SHOW DATABASES`, `information_schema` con parámetros vinculados. `database=None` usa la base actual.

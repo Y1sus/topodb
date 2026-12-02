@@ -28,7 +28,7 @@ def test_indice_mostrado_es_base_1_en_mensajes_y_barra(tmp_path):
             await settle(app, pilot)
             tags = [ln[:5] for ln in app.results.message_lines if ln.startswith("[")]
             assert tags == ["[1/3]", "[2/3]", "[3/3]"]
-            assert any("completed: 3/3" in ln for ln in app.results.message_lines)
+            assert any("completada: 3/3" in ln for ln in app.results.message_lines)
 
     run(go())
 

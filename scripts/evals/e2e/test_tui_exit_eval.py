@@ -317,7 +317,7 @@ def test_tui_exit_cursor_statement_and_run_all(engine, ctx, record):
             )
             card.ok("all_reports_index_is_human", human_index(lines, 3))
             card.ok("all_reports_ok", all("| " in ln and "OK" in ln for ln in lines[:3]))
-            card.ok("all_summary", "completed: 3/3" in lines[3])
+            card.ok("all_summary", "completada: 3/3" in lines[3])
             card.ok("all_shows_last_result", t.panel.rows == [(3,)] and t.table_columns() == ["c"])
             card.merge_audit(t.audit())
             await t.quit()
@@ -839,7 +839,7 @@ def test_tui_exit_responsive_during_long_script_with_latency(engine, ctx, record
             )
             card.num("reports_with_error", sum("ERROR" in ln for ln in lines[:-1]), "==", 0)
             card.ok(
-                "summary_completed", f"completed: {LONG_STATEMENTS}/{LONG_STATEMENTS}" in lines[-1]
+                "summary_completed", f"completada: {LONG_STATEMENTS}/{LONG_STATEMENTS}" in lines[-1]
             )
             last = LONG_STATEMENTS - 1
             card.ok("last_result_shown", t.panel.rows == [(last, f"fila-{last}")])

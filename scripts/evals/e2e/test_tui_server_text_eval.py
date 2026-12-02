@@ -14,10 +14,13 @@ from tdb_contracts import ArrayText, JsonText, ServerText  # noqa: E402
 from tdb_tui.model import cell_text  # noqa: E402
 from test_tui_flows_eval import (  # noqa: E402, F401
     _keyring_tripwire,
+    edit_cell,
     off,
     open_tui,
+    press,
     record_card,
     run,
+    send_changes,
 )
 from tui_exit_helpers import Card, Verifier, conn_id, write_config  # noqa: E402
 
@@ -51,6 +54,7 @@ COLUMNS = {
     "note": ("text", "'plano'", str, "plano"),
 }
 NAMES = list(COLUMNS)
+ARRAYS = {"ia": "{1,2}", "na": "{1.50,2.00}", "ba": "{t,f}", "ea": "{happy}"}
 
 
 @pytest.fixture
@@ -70,6 +74,11 @@ def ctx(request, tmp_path, eval_env, sql, driver_factory, caplog):
     v.exec(f"CREATE TABLE {SCHEMA}.twin (LIKE {SCHEMA}.t INCLUDING ALL)")
     values = ", ".join(spec[1] for spec in COLUMNS.values())
     v.exec(f"INSERT INTO {SCHEMA}.t (id, {', '.join(NAMES)}) VALUES (1, {values})")
+    v.exec(
+        f"CREATE TABLE {SCHEMA}.arr "
+        f"(id int PRIMARY KEY, ia int[], na numeric(10,2)[], ba boolean[], ea {SCHEMA}.mood[])"
+    )
+    v.exec(f"INSERT INTO {SCHEMA}.arr (id) VALUES (1)")
     yield SimpleNamespace(
         engine=engine,
         cfg=cfg,
@@ -157,9 +166,41 @@ async def scenario_server_text(ctx) -> Card:
         card.num("twin_rows", len(result), "==", 1)
         for name, equal in zip(NAMES, result[0] if result else [False] * len(NAMES), strict=True):
             card.ok(f"{name}_insert_round_trip", equal is True)
+        await array_edits(ctx, card, t, cid)
         card.merge_audit(t.audit())
         await t.quit()
     return card
+
+
+async def array_edits(ctx, card, t, cid) -> None:
+    """Celda NULL y fila nueva de arreglos numéricos, booleanos y de enum: llegan al servidor."""
+    t.app.open_table(cid, SCHEMA, "arr", False)
+    panel = t.app.data_panel
+    await t.until(
+        lambda: (
+            panel.current is not None
+            and panel.current.table == "arr"
+            and panel.current.loaded
+            and not panel.current.loading
+            and panel.current.schema is not None
+        ),
+        30,
+        "datos de arr",
+    )
+    tab = panel.current
+    for column, text in enumerate(ARRAYS.values(), 1):
+        await edit_cell(t, panel, 0, column, text)
+    await press(t, "#d-add")
+    for column, text in enumerate(("2", *ARRAYS.values())):
+        await edit_cell(t, panel, 1, column, text)
+    await send_changes(t, panel)
+    await press(t, "#send")
+    await t.until(lambda: tab.edits.empty and not tab.loading, 20, "arreglos enviados")
+    await off(ctx.v.reopen)
+    as_text = ", ".join(f"{name}::text" for name in ARRAYS)
+    rows = await off(ctx.v.rows, f"SELECT {as_text} FROM {SCHEMA}.arr ORDER BY id")
+    card.ok("null_array_cell_written", bool(rows) and list(rows[0]) == list(ARRAYS.values()))
+    card.ok("new_row_arrays_written", rows[1:] == [tuple(ARRAYS.values())])
 
 
 @pytest.mark.parametrize("engine", ["postgresql"])

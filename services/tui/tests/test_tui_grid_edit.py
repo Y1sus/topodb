@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
 from fake_session import FakeFactory, Forced
 from tdb_contracts import Action, Column, ColumnSchema, EditKind, IndexSchema, TableSchema
 from tdb_session.api import EditFailed
@@ -70,6 +71,23 @@ def bar_text(panel) -> str:
 
 
 # ------------------------------------------------------------------- puro
+
+
+@pytest.mark.parametrize(
+    "type_name",
+    ["integer[]", "bigint[]", "numeric(10,2)[]", "boolean[]", "double precision[]", "app.mood[]"],
+)
+def test_un_arreglo_se_escribe_como_texto_del_servidor(type_name):
+    assert E.coerce("{1,2}", E.kind_of(type_name)) == "{1,2}"
+
+
+def test_un_tipo_propio_que_empieza_como_numerico_sigue_siendo_texto():
+    assert {E.kind_of(n) for n in ("realm", "float_mode", "number_kind", "money_box")} == {"text"}
+    assert [E.kind_of(n) for n in ("real", "float8", "numeric(4,1)")] == [
+        "float",
+        "float",
+        "decimal",
+    ]
 
 
 def test_conversion_por_tipo_y_valores_invalidos():
